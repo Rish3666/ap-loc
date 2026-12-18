@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Dark launch canvas (#0F1115) matching ThemeMode.dark to prevent a white flash on startup. -->
+    <color name="launch_bg">#0F1115</color>
+</resources>
