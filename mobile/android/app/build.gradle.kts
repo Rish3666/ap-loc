@@ -6,7 +6,8 @@ plugins {
 
 android {
     namespace = "edu.campus.campus_mapper"
-    compileSdk = flutter.compileSdkVersion
+    // permission_handler_android requires Android SDK 37+ at compile time.
+    compileSdk = 37
     ndkVersion = flutter.ndkVersion
 
     compileOptions {
