@@ -1,0 +1,168 @@
+name: Android APK Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-and-release:
+    name: Build and Release Android APK
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      - name: Set up Flutter 3.50.1
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.50.1'
+          channel: 'stable'
+          cache: true
+
+      - name: Verify toolchain
+        run: |
+          java -version
+          flutter --version
+
+      - name: Install Dart dependencies
+        working-directory: mobile
+        run: flutter pub get
+
+      - name: Analyze Dart code
+        working-directory: mobile
+        run: flutter analyze
+
+      - name: Run unit and widget tests
+        working-directory: mobile
+        run: flutter test
+
+      - name: Build release APK
+        working-directory: mobile
+        run: flutter build apk --release
+
+      - name: Package APK and SHA-256 checksum
+        id: package
+        env:
+          REF_NAME: ${{ github.ref_name }}
+          REF_TYPE: ${{ github.ref_type }}
+        run: |
+          set -euo pipefail
+          SRC_APK="mobile/build/app/outputs/flutter-apk/app-release.apk"
+          mkdir -p dist
+
+          if [[ "$REF_TYPE" == "tag" ]]; then
+            RAW_TAG="$REF_NAME"
+          else
+            RAW_TAG="dev-${GITHUB_SHA::7}"
+          fi
+
+          if [[ "$RAW_TAG" == "v0.0.1-pre-alpha" ]]; then
+            APK_NAME="campus-mapper-pre-alpha-0.0.1.apk"
+            RELEASE_TITLE="pre-alpha 0.0.1"
+            IS_PRERELEASE="true"
+          else
+            CLEAN_VER="$(printf '%s' "${RAW_TAG#v}" | tr -c 'A-Za-z0-9._-' '-')"
+            APK_NAME="campus-mapper-${CLEAN_VER}.apk"
+            RELEASE_TITLE="$RAW_TAG"
+            if [[ "$RAW_TAG" =~ (alpha|beta|rc|pre) ]]; then
+              IS_PRERELEASE="true"
+            else
+              IS_PRERELEASE="false"
+            fi
+          fi
+
+          APK_PATH="dist/${APK_NAME}"
+          SHA_PATH="dist/${APK_NAME}.sha256"
+
+          cp "$SRC_APK" "$APK_PATH"
+          (cd dist && sha256sum "$APK_NAME" > "${APK_NAME}.sha256")
+          SHA256="$(awk '{print $1}' "$SHA_PATH")"
+          APK_BYTES="$(wc -c < "$APK_PATH" | tr -d ' ')"
+
+          {
+            echo "apk_name=${APK_NAME}"
+            echo "apk_path=${APK_PATH}"
+            echo "sha_path=${SHA_PATH}"
+            echo "sha256=${SHA256}"
+            echo "apk_bytes=${APK_BYTES}"
+            echo "release_title=${RELEASE_TITLE}"
+            echo "is_prerelease=${IS_PRERELEASE}"
+          } >> "$GITHUB_OUTPUT"
+
+          ls -lh dist/
+          cat "$SHA_PATH"
+
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ steps.package.outputs.apk_name }}
+          path: dist/*
+          retention-days: 30
+
+      - name: Publish GitHub Release
+        if: github.ref_type == 'tag'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG_NAME: ${{ github.ref_name }}
+          APK_NAME: ${{ steps.package.outputs.apk_name }}
+          APK_PATH: ${{ steps.package.outputs.apk_path }}
+          SHA_PATH: ${{ steps.package.outputs.sha_path }}
+          SHA256: ${{ steps.package.outputs.sha256 }}
+          APK_BYTES: ${{ steps.package.outputs.apk_bytes }}
+          RELEASE_TITLE: ${{ steps.package.outputs.release_title }}
+          IS_PRERELEASE: ${{ steps.package.outputs.is_prerelease }}
+        run: |
+          set -euo pipefail
+          NOTES_FILE="$(mktemp)"
+          cat > "$NOTES_FILE" <<EOF
+          ## Campus Mapper — ${RELEASE_TITLE}
+
+          Early pre-alpha Android build of Phase 1 (Mapper Mode CSV Logger).
+
+          ### Asset & Integrity
+          - **File:** \`${APK_NAME}\` (${APK_BYTES} bytes)
+          - **SHA-256:** \`${SHA256}\`
+          - **Signing:** Signed with the **debug key** for pre-alpha sideload testing only (not a production/Play Store release).
+
+          ### Install & Test Notes
+          1. Download \`${APK_NAME}\` onto an Android device and allow **Install unknown apps** for your browser or file manager.
+          2. Open **Campus Mapper** (strict dark mode, 2 tabs: **Map** and **Live**).
+          3. When prompted (or via the inline banner), grant **Precise Location** (and **Nearby Wi-Fi Devices** on Android 13+) and ensure system **Location** is turned on.
+          4. Enter **Building**, **Floor**, and **Room** (plus optional **Spot** chip: \`center\`, \`door\`, or \`corner\`), pick \`1x\` or \`3x\`, and tap **Scan**.
+          5. Use **Undo** in the top bar to remove the last scan group, and **Export** to share the CSV (\`scan_id,timestamp_ms,device_model,building,floor,room,spot,ssid,bssid,rssi_dbm,freq_mhz\`).
+          6. Note Android's foreground limit of 4 Wi-Fi scans per 2 minutes. To disable throttling during field surveys, toggle **Developer Options -> Wi-Fi scan throttling**.
+          EOF
+
+          if gh release view "$TAG_NAME" >/dev/null 2>&1; then
+            gh release upload "$TAG_NAME" "$APK_PATH" "$SHA_PATH" --clobber
+            if [[ "$IS_PRERELEASE" == "true" ]]; then
+              gh release edit "$TAG_NAME" --title "$RELEASE_TITLE" --notes-file "$NOTES_FILE" --prerelease
+            else
+              gh release edit "$TAG_NAME" --title "$RELEASE_TITLE" --notes-file "$NOTES_FILE" --prerelease=false
+            fi
+          else
+            if [[ "$IS_PRERELEASE" == "true" ]]; then
+              gh release create "$TAG_NAME" "$APK_PATH" "$SHA_PATH" \
+                --title "$RELEASE_TITLE" \
+                --notes-file "$NOTES_FILE" \
+                --prerelease
+            else
+              gh release create "$TAG_NAME" "$APK_PATH" "$SHA_PATH" \
+                --title "$RELEASE_TITLE" \
+                --notes-file "$NOTES_FILE"
+            fi
+          fi
+          rm -f "$NOTES_FILE"
