@@ -1,0 +1,3 @@
+# Ignore raw campus Wi-Fi CSV dumps; track only the synthetic schema sample
+*.csv
+!sample_schema.csv

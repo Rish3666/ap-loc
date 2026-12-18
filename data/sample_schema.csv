@@ -1,0 +1,3 @@
+scan_id,timestamp_ms,device_model,building,floor,room,spot,ssid,bssid,rssi_dbm,freq_mhz
+scan-0001,1734567890000,Pixel 8 (Synthetic),Example Hall,2,204,center,CampusWiFi,02:00:00:00:00:01,-54,5180
+scan-0001,1734567890000,Pixel 8 (Synthetic),Example Hall,2,204,center,CampusWiFi,02:00:00:00:00:02,-68,2437
