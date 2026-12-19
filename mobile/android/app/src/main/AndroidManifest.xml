@@ -1,4 +1,7 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- Network access for direct Supabase sync and Live tracking in release builds. -->
+    <uses-permission android:name="android.permission.INTERNET" />
+
     <!-- Location permissions are required by Android to read Wi-Fi scan results (BSSID/SSID). -->
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />

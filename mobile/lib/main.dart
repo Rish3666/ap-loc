@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -7,6 +9,7 @@ import 'services/csv_storage_service.dart';
 import 'services/device_service.dart';
 import 'services/location_guard_service.dart';
 import 'services/preferences_service.dart';
+import 'services/supabase_service.dart';
 import 'services/wifi_scanner_service.dart';
 import 'theme/app_theme.dart';
 
@@ -37,10 +40,17 @@ Future<void> main() async {
     // Screen retries initialization lazily if storage cannot open early.
   }
 
+  final sharedThrottle = ThrottleTracker();
+  final supabaseService = SupabaseService();
+
   runApp(
     CampusMapperApp(
       preferences: preferences,
       storage: storage,
+      supabaseService: supabaseService,
+      liveScanner: WifiScannerService(throttleTracker: sharedThrottle),
+      mapScanner: WifiScannerService(throttleTracker: sharedThrottle),
+      ownsServices: true,
     ),
   );
 }
@@ -53,14 +63,22 @@ class CampusMapperApp extends StatelessWidget {
     this.storage,
     this.locationGuard,
     this.scanner,
+    this.mapScanner,
+    this.liveScanner,
     this.deviceService,
+    this.supabaseService,
+    this.ownsServices = false,
   });
 
   final PreferencesService? preferences;
   final CsvStorageService? storage;
   final LocationGuardService? locationGuard;
   final WifiScannerService? scanner;
+  final WifiScannerService? mapScanner;
+  final WifiScannerService? liveScanner;
   final DeviceService? deviceService;
+  final SupabaseService? supabaseService;
+  final bool ownsServices;
 
   @override
   Widget build(BuildContext context) {
@@ -77,8 +95,11 @@ class CampusMapperApp extends StatelessWidget {
           preferences: preferences,
           storage: storage,
           locationGuard: locationGuard,
-          scanner: scanner,
+          mapScanner: mapScanner ?? scanner,
+          liveScanner: liveScanner ?? scanner,
           deviceService: deviceService,
+          supabaseService: supabaseService,
+          ownsServices: ownsServices,
         ),
       ),
     );
@@ -90,15 +111,21 @@ class _AppShell extends StatefulWidget {
     this.preferences,
     this.storage,
     this.locationGuard,
-    this.scanner,
+    this.mapScanner,
+    this.liveScanner,
     this.deviceService,
+    this.supabaseService,
+    this.ownsServices = false,
   });
 
   final PreferencesService? preferences;
   final CsvStorageService? storage;
   final LocationGuardService? locationGuard;
-  final WifiScannerService? scanner;
+  final WifiScannerService? mapScanner;
+  final WifiScannerService? liveScanner;
   final DeviceService? deviceService;
+  final SupabaseService? supabaseService;
+  final bool ownsServices;
 
   @override
   State<_AppShell> createState() => _AppShellState();
@@ -106,6 +133,22 @@ class _AppShell extends StatefulWidget {
 
 class _AppShellState extends State<_AppShell> {
   int _selectedIndex = 0;
+
+  @override
+  void dispose() {
+    if (widget.ownsServices) {
+      widget.supabaseService?.dispose();
+      final mapScanner = widget.mapScanner;
+      if (mapScanner != null) {
+        unawaited(mapScanner.dispose());
+      }
+      final liveScanner = widget.liveScanner;
+      if (liveScanner != null && !identical(liveScanner, mapScanner)) {
+        unawaited(liveScanner.dispose());
+      }
+    }
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -119,10 +162,16 @@ class _AppShellState extends State<_AppShell> {
             preferences: widget.preferences,
             storage: widget.storage,
             locationGuard: widget.locationGuard,
-            scanner: widget.scanner,
+            scanner: widget.mapScanner,
             deviceService: widget.deviceService,
+            supabaseService: widget.supabaseService,
           ),
-          const LiveTrackScreen(),
+          LiveTrackScreen(
+            locationGuard: widget.locationGuard,
+            scanner: widget.liveScanner,
+            deviceService: widget.deviceService,
+            supabaseService: widget.supabaseService,
+          ),
         ],
       ),
       bottomNavigationBar: DecoratedBox(

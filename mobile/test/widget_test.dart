@@ -272,7 +272,8 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Live tracking'), findsOneWidget);
-    expect(find.text('Coming next'), findsOneWidget);
+    expect(find.text('Tap Locate to find your room.'), findsOneWidget);
+    expect(find.widgetWithText(FilledButton, 'Locate'), findsOneWidget);
 
     await tester.tap(find.text('Map'));
     await tester.pumpAndSettle();

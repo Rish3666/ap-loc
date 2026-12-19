@@ -8,6 +8,7 @@ import '../services/csv_storage_service.dart';
 import '../services/device_service.dart';
 import '../services/location_guard_service.dart';
 import '../services/preferences_service.dart';
+import '../services/supabase_service.dart';
 import '../services/wifi_scanner_service.dart';
 import '../theme/app_theme.dart';
 import '../widgets/ap_list_tile.dart';
@@ -23,6 +24,7 @@ class MapperScreen extends StatefulWidget {
     this.locationGuard,
     this.scanner,
     this.deviceService,
+    this.supabaseService,
   });
 
   final PreferencesService? preferences;
@@ -30,6 +32,7 @@ class MapperScreen extends StatefulWidget {
   final LocationGuardService? locationGuard;
   final WifiScannerService? scanner;
   final DeviceService? deviceService;
+  final SupabaseService? supabaseService;
 
   @override
   State<MapperScreen> createState() => _MapperScreenState();
@@ -65,6 +68,8 @@ class _MapperScreenState extends State<MapperScreen>
   bool _floorMissing = false;
   bool _roomMissing = false;
   String? _statusError;
+  String? _syncNote;
+  bool _syncOk = false;
 
   ScanSummary? _latestSummary;
   List<WifiScanRecord> _records = const <WifiScanRecord>[];
@@ -409,10 +414,25 @@ class _MapperScreenState extends State<MapperScreen>
         if (savedCount > 0) {
           persistedAny = true;
         }
+        String? nextSyncNote = _syncNote;
+        var nextSyncOk = _syncOk;
+        final cloud = widget.supabaseService;
+        if (cloud != null && scanRecords.isNotEmpty) {
+          try {
+            await cloud.uploadScanRecords(scanRecords);
+            nextSyncNote = 'Synced';
+            nextSyncOk = true;
+          } catch (_) {
+            nextSyncNote = 'Saved offline';
+            nextSyncOk = false;
+          }
+        }
         if (!mounted) return;
         setState(() {
           _latestSummary = summary;
           _records = summary.records;
+          _syncNote = nextSyncNote;
+          _syncOk = nextSyncOk;
           if (savedCount > 0) {
             _totalRows += savedCount;
           }
@@ -482,6 +502,8 @@ class _MapperScreenState extends State<MapperScreen>
             : ScanSummary.fromRecords(result.previousScanRecords);
         _totalRows = result.totalRows;
         _statusError = null;
+        _syncNote = null;
+        _syncOk = false;
       });
       _showSnack('Removed last scan');
     } catch (_) {
@@ -608,6 +630,8 @@ class _MapperScreenState extends State<MapperScreen>
                                           builder: (context, scanState, _) {
                                             return _StatusStrip(
                                               summary: _latestSummary,
+                                              syncNote: _syncNote,
+                                              syncOk: _syncOk,
                                               isThrottled: scanState.isCooldown,
                                               cooldownSeconds:
                                                   scanState.cooldownSeconds,
@@ -1097,6 +1121,8 @@ class _SpotChip extends StatelessWidget {
 class _StatusStrip extends StatelessWidget {
   const _StatusStrip({
     required this.summary,
+    this.syncNote,
+    this.syncOk = false,
     required this.isThrottled,
     required this.cooldownSeconds,
     required this.errorMessage,
@@ -1105,6 +1131,8 @@ class _StatusStrip extends StatelessWidget {
   });
 
   final ScanSummary? summary;
+  final String? syncNote;
+  final bool syncOk;
   final bool isThrottled;
   final int cooldownSeconds;
   final String? errorMessage;
@@ -1265,26 +1293,44 @@ class _StatusStrip extends StatelessWidget {
           borderRadius: BorderRadius.circular(AppSpacing.radiusSm),
           border: Border.all(color: AppColors.borderHairline, width: 1),
         ),
-        child: Row(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Icon(
-              hasResults ? Icons.check_circle_outline : Icons.wifi_off_outlined,
-              size: 16,
-              color: accent,
+            Row(
+              children: [
+                Icon(
+                  hasResults ? Icons.check_circle_outline : Icons.wifi_off_outlined,
+                  size: 16,
+                  color: accent,
+                ),
+                const SizedBox(width: AppSpacing.sm),
+                Expanded(
+                  child: Text(
+                    current.formatReadout(),
+                    maxLines: textScale > 1.3 ? 2 : 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: monoStyle(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w500,
+                      color: AppColors.textPrimary,
+                    ),
+                  ),
+                ),
+              ],
             ),
-            const SizedBox(width: AppSpacing.sm),
-            Expanded(
-              child: Text(
-                current.formatReadout(),
-                maxLines: textScale > 1.3 ? 2 : 1,
+            if (syncNote != null) ...[
+              const SizedBox(height: AppSpacing.xs),
+              Text(
+                syncNote!,
+                maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: monoStyle(
-                  fontSize: 13,
+                style: TextStyle(
+                  fontSize: 12,
                   fontWeight: FontWeight.w500,
-                  color: AppColors.textPrimary,
+                  color: syncOk ? AppColors.accentEmerald : AppColors.accentAmber,
                 ),
               ),
-            ),
+            ],
           ],
         ),
       ),
