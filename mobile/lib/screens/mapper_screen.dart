@@ -392,6 +392,7 @@ class _MapperScreenState extends State<MapperScreen>
       room: room,
       spot: 'center',
       burstCount: targetBurst,
+      waitForThrottle: targetBurst > 1,
       onProgress: (step, total) {
         if (!mounted) return;
         _scanState.value = ScanButtonState(
@@ -399,6 +400,15 @@ class _MapperScreenState extends State<MapperScreen>
           burstStep: step,
           burstTotal: total,
           cooldownSeconds: 0,
+        );
+      },
+      onWaitingCooldown: (step, total, remaining) {
+        if (!mounted) return;
+        _scanState.value = ScanButtonState(
+          isScanning: true,
+          burstStep: step,
+          burstTotal: total,
+          cooldownSeconds: _ceilSeconds(remaining),
         );
       },
       onScanComplete: (scanRecords, step, total) async {

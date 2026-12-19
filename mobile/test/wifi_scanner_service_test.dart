@@ -718,5 +718,72 @@ void main() {
       expect(outcome.records.single.ssid, 'NewRoom');
       expect(outcome.records.single.bssid, 'BB:00:00:00:00:02');
     });
+
+    test('waitForThrottle retries stale cache and completes full 3x burst', () async {
+      const s1 = <ScannedAccessPoint>[
+        ScannedAccessPoint(
+          ssid: 'AP1',
+          bssid: 'AA:00:00:00:00:01',
+          rssiDbm: -50,
+          freqMhz: 5180,
+        ),
+      ];
+      const s2 = <ScannedAccessPoint>[
+        ScannedAccessPoint(
+          ssid: 'AP2',
+          bssid: 'BB:00:00:00:00:02',
+          rssiDbm: -55,
+          freqMhz: 5200,
+        ),
+      ];
+      const s3 = <ScannedAccessPoint>[
+        ScannedAccessPoint(
+          ssid: 'AP3',
+          bssid: 'CC:00:00:00:00:03',
+          rssiDbm: -60,
+          freqMhz: 5220,
+        ),
+      ];
+
+      final waitingService = WifiScannerService(
+        gateway: gateway,
+        scanTimeout: const Duration(milliseconds: 60),
+        burstSpacing: Duration.zero,
+        staleRetryDelay: const Duration(milliseconds: 10),
+        cooldownTick: const Duration(milliseconds: 10),
+        maxStaleRetries: 2,
+        now: () => now,
+        idGenerator: () {
+          nextId++;
+          return 'burst_$nextId';
+        },
+      );
+      addTearDown(waitingService.dispose);
+
+      gateway.autoEmitAfterStart = true;
+      // Step 1 -> s1; step 2 -> s1 (stale -> times out -> retries) -> s2; step 3 -> s3.
+      gateway.resultsQueue = <List<ScannedAccessPoint>>[s1, s1, s2, s3];
+
+      final waits = <int>[];
+      final outcome = await waitingService.scan(
+        deviceModel: 'Pixel 8',
+        building: 'ENG',
+        floor: '2',
+        room: '205',
+        spot: 'center',
+        burstCount: 3,
+        waitForThrottle: true,
+        onWaitingCooldown: (step, total, _) => waits.add(step),
+      );
+
+      expect(outcome.isSuccess, isTrue);
+      expect(outcome.scanIds.length, 3);
+      expect(outcome.records.map((r) => r.ssid).toList(), <String>[
+        'AP1',
+        'AP2',
+        'AP3',
+      ]);
+      expect(waits, contains(2));
+    });
   });
 }

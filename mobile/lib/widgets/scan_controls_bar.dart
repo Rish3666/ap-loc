@@ -228,9 +228,13 @@ class _PrimaryScanButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     if (state.isScanning) {
-      final label = state.burstTotal > 1 && state.burstStep > 0
-          ? 'Scan ${state.burstStep} of ${state.burstTotal}…'
-          : 'Scanning…';
+      final label = state.cooldownSeconds > 0
+          ? (state.burstTotal > 1 && state.burstStep > 0
+                ? 'Wait ${state.cooldownSeconds}s (${state.burstStep}/${state.burstTotal})'
+                : 'Wait ${state.cooldownSeconds}s')
+          : (state.burstTotal > 1 && state.burstStep > 0
+                ? 'Scan ${state.burstStep} of ${state.burstTotal}…'
+                : 'Scanning…');
 
       return FilledButton(
         onPressed: null,

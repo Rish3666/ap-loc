@@ -177,6 +177,7 @@ class ScanOutcome {
     required this.scanIds,
     this.cooldownRemaining = Duration.zero,
     this.errorMessage,
+    this.wasStaleCache = false,
   });
 
   factory ScanOutcome.success({
@@ -221,6 +222,7 @@ class ScanOutcome {
     String message = 'Scan timed out. Try again.',
     List<WifiScanRecord> partialRecords = const <WifiScanRecord>[],
     List<String> scanIds = const <String>[],
+    bool wasStaleCache = false,
   }) => ScanOutcome(
     status: ScanOutcomeStatus.timeout,
     records: List<WifiScanRecord>.unmodifiable(partialRecords),
@@ -229,6 +231,7 @@ class ScanOutcome {
         : ScanSummary.fromRecords(partialRecords),
     scanIds: List<String>.unmodifiable(scanIds),
     errorMessage: message,
+    wasStaleCache: wasStaleCache,
   );
 
   factory ScanOutcome.failed(
@@ -263,6 +266,7 @@ class ScanOutcome {
   final List<String> scanIds;
   final Duration cooldownRemaining;
   final String? errorMessage;
+  final bool wasStaleCache;
 
   bool get isSuccess => status == ScanOutcomeStatus.success;
 }
@@ -280,6 +284,9 @@ class WifiScannerService {
     ThrottleTracker? throttleTracker,
     this.scanTimeout = const Duration(seconds: 15),
     this.burstSpacing = const Duration(milliseconds: 3500),
+    this.staleRetryDelay = const Duration(seconds: 4),
+    this.maxStaleRetries = 3,
+    this.cooldownTick = const Duration(seconds: 1),
     this.rejectPreScanCache = false,
     DateTime Function()? now,
     String Function()? idGenerator,
@@ -307,6 +314,9 @@ class WifiScannerService {
   final ThrottleTracker throttleTracker;
   final Duration scanTimeout;
   final Duration burstSpacing;
+  final Duration staleRetryDelay;
+  final int maxStaleRetries;
+  final Duration cooldownTick;
   final bool rejectPreScanCache;
   final DateTime Function() _now;
   final String Function()? _idGenerator;
@@ -337,7 +347,9 @@ class WifiScannerService {
     required String room,
     required String spot,
     int burstCount = 1,
+    bool waitForThrottle = false,
     void Function(int step, int total)? onProgress,
+    void Function(int step, int total, Duration remaining)? onWaitingCooldown,
     Future<void> Function(List<WifiScanRecord> scanRecords, int step, int total)?
     onScanComplete,
   }) async {
@@ -361,15 +373,66 @@ class WifiScannerService {
 
       onProgress?.call(step, total);
 
-      final outcome = await _captureSingleFreshScan(
-        deviceModel: deviceModel,
-        building: building,
-        floor: floor,
-        room: room,
-        spot: spot,
-      );
+      var staleRetries = 0;
+      late ScanOutcome outcome;
+      while (true) {
+        if (_disposed || _cancelRequested) {
+          return ScanOutcome.cancelled(
+            partialRecords: allRecords,
+            scanIds: scanIds,
+          );
+        }
 
-      if (!outcome.isSuccess) {
+        outcome = await _captureSingleFreshScan(
+          deviceModel: deviceModel,
+          building: building,
+          floor: floor,
+          room: room,
+          spot: spot,
+        );
+
+        if (outcome.isSuccess) break;
+
+        if (waitForThrottle && outcome.status == ScanOutcomeStatus.throttled) {
+          final waited = await _waitForCooldown(
+            outcome.cooldownRemaining,
+            step: step,
+            total: total,
+            onWaitingCooldown: onWaitingCooldown,
+          );
+          if (!waited) {
+            return ScanOutcome.cancelled(
+              partialRecords: allRecords,
+              scanIds: scanIds,
+            );
+          }
+          onProgress?.call(step, total);
+          continue;
+        }
+
+        if (waitForThrottle &&
+            outcome.status == ScanOutcomeStatus.timeout &&
+            outcome.wasStaleCache &&
+            staleRetries < maxStaleRetries) {
+          staleRetries++;
+          if (staleRetryDelay > Duration.zero) {
+            final waited = await _waitForCooldown(
+              staleRetryDelay,
+              step: step,
+              total: total,
+              onWaitingCooldown: onWaitingCooldown,
+            );
+            if (!waited) {
+              return ScanOutcome.cancelled(
+                partialRecords: allRecords,
+                scanIds: scanIds,
+              );
+            }
+          }
+          onProgress?.call(step, total);
+          continue;
+        }
+
         return ScanOutcome(
           status: outcome.status,
           records: List<WifiScanRecord>.unmodifiable(allRecords),
@@ -377,6 +440,7 @@ class WifiScannerService {
           scanIds: List<String>.unmodifiable(scanIds),
           cooldownRemaining: outcome.cooldownRemaining,
           errorMessage: outcome.errorMessage,
+          wasStaleCache: outcome.wasStaleCache,
         );
       }
 
@@ -398,6 +462,26 @@ class WifiScannerService {
       scanIds: scanIds,
       latestSummary: latestSummary,
     );
+  }
+
+  Future<bool> _waitForCooldown(
+    Duration duration, {
+    required int step,
+    required int total,
+    void Function(int step, int total, Duration remaining)? onWaitingCooldown,
+  }) async {
+    var remaining = duration;
+    final tick = cooldownTick <= Duration.zero
+        ? const Duration(milliseconds: 50)
+        : cooldownTick;
+    while (remaining > Duration.zero) {
+      if (_disposed || _cancelRequested) return false;
+      onWaitingCooldown?.call(step, total, remaining);
+      final sleepFor = remaining < tick ? remaining : tick;
+      await Future<void>.delayed(sleepFor);
+      remaining -= sleepFor;
+    }
+    return !_disposed && !_cancelRequested;
   }
 
   Future<ScanOutcome> _captureSingleFreshScan({
@@ -444,6 +528,7 @@ class WifiScannerService {
 
     StreamSubscription<List<ScannedAccessPoint>>? subscription;
     var startScanCalled = false;
+    var sawStaleEmission = false;
     try {
       // Subscribe BEFORE startScan() so the fresh event cannot be missed,
       // while ignoring any pre-trigger replay emitted before startScan().
@@ -513,6 +598,7 @@ class WifiScannerService {
           break;
         }
 
+        sawStaleEmission = true;
         freshEvent = Completer<void>();
         _activeCompleter = freshEvent;
       }
@@ -551,7 +637,12 @@ class WifiScannerService {
       if (_disposed || _cancelRequested) {
         return ScanOutcome.cancelled();
       }
-      return ScanOutcome.timeout();
+      return ScanOutcome.timeout(
+        message: sawStaleEmission
+            ? 'Cached scan skipped — turn off Wi-Fi scan throttling.'
+            : 'Scan timed out. Try again.',
+        wasStaleCache: sawStaleEmission,
+      );
     } catch (_) {
       if (_disposed || _cancelRequested) {
         return ScanOutcome.cancelled();
