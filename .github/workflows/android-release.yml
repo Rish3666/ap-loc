@@ -141,7 +141,7 @@ jobs:
           1. Download \`${APK_NAME}\` onto an Android device and allow **Install unknown apps** for your browser or file manager.
           2. Open **Campus Mapper** (strict dark mode, 2 tabs: **Map** and **Live**).
           3. When prompted (or via the inline banner), grant **Precise Location** (and **Nearby Wi-Fi Devices** on Android 13+) and ensure system **Location** is turned on.
-          4. On **Map**, enter **Building**, **Floor**, and **Room** (plus optional **Spot** chip: \`center\`, \`door\`, or \`corner\`), pick \`1x\` or \`3x\`, and tap **Scan**. Scans save locally to CSV and sync directly to Supabase (showing \`Synced\` or \`Saved offline\`).
+          4. On **Map**, enter **Building**, **Floor**, and **Room**, pick \`1x\` or \`3x\`, and tap **Scan**. Scans save locally to CSV (defaulting \`spot\` to \`center\`) and sync directly to Supabase (showing \`Synced\` or \`Saved offline\`).
           5. On **Live**, tap **Locate** to query known 5 GHz / 2.4 GHz access points from Supabase and estimate your room and confidence (\`High\` / \`Medium\` / \`Low\`).
           6. Use **Undo** in the top bar to remove the last local scan group, and **Export** to share the CSV (\`scan_id,timestamp_ms,device_model,building,floor,room,spot,ssid,bssid,rssi_dbm,freq_mhz\`).
           7. Note Android's foreground limit of 4 Wi-Fi scans per 2 minutes. To disable throttling during field surveys, toggle **Developer Options -> Wi-Fi scan throttling**.

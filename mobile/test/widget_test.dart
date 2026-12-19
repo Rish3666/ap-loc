@@ -265,7 +265,6 @@ void main() {
     await tester.enterText(find.widgetWithText(TextField, 'Building'), 'ENG');
     await tester.enterText(find.widgetWithText(TextField, 'Floor'), '2');
     await tester.enterText(find.widgetWithText(TextField, 'Room'), '204');
-    await tester.tap(find.text('door'));
     await tester.pumpAndSettle();
 
     await tester.tap(find.text('Live'));

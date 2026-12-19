@@ -62,7 +62,6 @@ class _MapperScreenState extends State<MapperScreen>
 
   LocationGuardStatus _guardStatus = LocationGuardStatus.ready;
   int _burstCount = 1;
-  String _selectedSpot = '';
 
   bool _buildingMissing = false;
   bool _floorMissing = false;
@@ -236,13 +235,6 @@ class _MapperScreenState extends State<MapperScreen>
     }
   }
 
-  void _onSpotToggled(String spot) {
-    HapticFeedback.selectionClick();
-    setState(() {
-      _selectedSpot = _selectedSpot == spot ? '' : spot;
-    });
-  }
-
   void _onBurstChanged(int count) {
     final normalized = count == 3 ? 3 : 1;
     setState(() => _burstCount = normalized);
@@ -396,7 +388,7 @@ class _MapperScreenState extends State<MapperScreen>
       building: building,
       floor: floor,
       room: room,
-      spot: _selectedSpot,
+      spot: 'center',
       burstCount: targetBurst,
       onProgress: (step, total) {
         if (!mounted) return;
@@ -618,11 +610,9 @@ class _MapperScreenState extends State<MapperScreen>
                                           buildingMissing: _buildingMissing,
                                           floorMissing: _floorMissing,
                                           roomMissing: _roomMissing,
-                                          selectedSpot: _selectedSpot,
                                           onBuildingChanged: _onBuildingChanged,
                                           onFloorChanged: _onFloorChanged,
                                           onRoomChanged: _onRoomChanged,
-                                          onSpotToggled: _onSpotToggled,
                                         ),
                                         const SizedBox(height: AppSpacing.gap),
                                         ValueListenableBuilder<ScanButtonState>(
@@ -914,11 +904,9 @@ class _LocationInputs extends StatelessWidget {
     required this.buildingMissing,
     required this.floorMissing,
     required this.roomMissing,
-    required this.selectedSpot,
     required this.onBuildingChanged,
     required this.onFloorChanged,
     required this.onRoomChanged,
-    required this.onSpotToggled,
   });
 
   final TextEditingController buildingController;
@@ -930,11 +918,9 @@ class _LocationInputs extends StatelessWidget {
   final bool buildingMissing;
   final bool floorMissing;
   final bool roomMissing;
-  final String selectedSpot;
   final ValueChanged<String> onBuildingChanged;
   final ValueChanged<String> onFloorChanged;
   final ValueChanged<String> onRoomChanged;
-  final ValueChanged<String> onSpotToggled;
 
   InputDecoration _fieldDecoration({
     required String label,
@@ -1009,111 +995,7 @@ class _LocationInputs extends StatelessWidget {
             hasError: roomMissing,
           ),
         ),
-        const SizedBox(height: AppSpacing.xs),
-        Wrap(
-          crossAxisAlignment: WrapCrossAlignment.center,
-          spacing: AppSpacing.sm,
-          runSpacing: 0,
-          children: [
-            const Padding(
-              padding: EdgeInsets.only(right: AppSpacing.xs),
-              child: Text(
-                'Spot',
-                style: TextStyle(
-                  fontSize: 13,
-                  fontWeight: FontWeight.w500,
-                  color: AppColors.textSecondary,
-                ),
-              ),
-            ),
-            for (final spot in WifiScanRecord.spotOptions)
-              _SpotChip(
-                label: spot,
-                selected: selectedSpot == spot,
-                onTap: () => onSpotToggled(spot),
-              ),
-          ],
-        ),
       ],
-    );
-  }
-}
-
-class _SpotChip extends StatelessWidget {
-  const _SpotChip({
-    required this.label,
-    required this.selected,
-    required this.onTap,
-  });
-
-  final String label;
-  final bool selected;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final bgColor = selected ? AppColors.accentEmeraldBg : AppColors.surface;
-    final borderColor = selected
-        ? AppColors.accentEmerald
-        : AppColors.borderHairline;
-    final textColor = selected
-        ? AppColors.accentEmerald
-        : AppColors.textSecondary;
-
-    return Semantics(
-      button: true,
-      selected: selected,
-      label: 'Spot $label',
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(
-          minHeight: AppSpacing.targetMin,
-          minWidth: AppSpacing.targetMin,
-        ),
-        child: Material(
-          color: Colors.transparent,
-          child: InkWell(
-            onTap: onTap,
-            borderRadius: BorderRadius.circular(AppSpacing.radiusSm),
-            child: Center(
-              widthFactor: 1,
-              child: Container(
-                constraints: const BoxConstraints(minHeight: 36),
-                padding: const EdgeInsets.symmetric(
-                  horizontal: AppSpacing.gap,
-                  vertical: AppSpacing.xs + 2,
-                ),
-                decoration: BoxDecoration(
-                  color: bgColor,
-                  borderRadius: BorderRadius.circular(AppSpacing.radiusSm),
-                  border: Border.all(color: borderColor, width: 1),
-                ),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    if (selected) ...[
-                      const Icon(
-                        Icons.check,
-                        size: 16,
-                        color: AppColors.accentEmerald,
-                      ),
-                      const SizedBox(width: AppSpacing.xs),
-                    ],
-                    Text(
-                      label,
-                      style: TextStyle(
-                        fontSize: 13,
-                        fontWeight: FontWeight.w500,
-                        height: 1.2,
-                        color: textColor,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          ),
-        ),
-      ),
     );
   }
 }

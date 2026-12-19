@@ -16,7 +16,7 @@ Multi-floor indoor positioning using existing Wi-Fi BSSIDs and RSSI telemetry - 
   - Checks Precise Location permission and the system Location toggle before scanning.
   - Triggers fresh scans via `wifi_scan` (`WiFiScan.instance`) with cooldown feedback for Android foreground throttling.
   - Appends every detected AP per tap to an app-private CSV grouped by `scan_id`, then syncs directly to Supabase `public.survey_scans` (`Synced` / `Saved offline`).
-  - Persists `Building` and `Floor`, quick `Room` and optional `Spot` (`center`/`door`/`corner`), `1x`/`3x` burst mode, `Undo`, `Export`, and a recent-scan preview list.
+  - Persists `Building` and `Floor`, quick `Room` input (defaults `spot` to `center`), `1x`/`3x` burst mode, `Undo`, `Export`, and a recent-scan preview list.
 - **Live tab (direct Supabase room lookup):**
   - Scans visible APs and queries Supabase `public.access_points` using only the publishable key (`sb_publishable_...`).
   - Prioritizes 5 GHz (`freq_mhz >= 5000`) known BSSIDs over 2.4 GHz and scores confidence (`High` / `Medium` / `Low`) from the top-1 vs top-2 RSSI margin (`>= 10 dBm` = `High`).
