@@ -1,0 +1,16 @@
+# Supabase CLI configuration for ap-loc (hosted project: "pro loc tra").
+# Keep API keys, access tokens, and database passwords out of version control.
+project_id = "ap-loc"
+
+[api]
+enabled = true
+port = 54321
+schemas = ["public"]
+extra_search_path = ["public", "extensions"]
+max_rows = 1000
+
+[db]
+port = 54322
+
+[db.migrations]
+enabled = true

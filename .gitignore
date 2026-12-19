@@ -49,6 +49,31 @@ coverage/
 *.log
 tmp/
 
+# Secrets & environment files (never commit real keys or passwords)
+.env
+.env.*
+!.env.example
+**/.env
+**/.env.*
+!**/.env.example
+
+# Python / FastAPI
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.coverage
+htmlcov/
+
+# Supabase local CLI temp state
+supabase/.temp/
+supabase/.branches/
+
 # Raw campus Wi-Fi dumps (keep only the synthetic schema sample)
 *.csv
 !data/sample_schema.csv
