@@ -1,5 +1,12 @@
-const CACHE_NAME = 'campus-plus-shell-v1';
-const APP_SHELL = ['/', '/index.html', '/manifest.webmanifest', '/icon.svg', '/icon-192.png', '/icon-512.png'];
+const CACHE_NAME = 'campus-plus-shell-v2';
+const APP_SHELL = [
+  './',
+  './index.html',
+  './manifest.webmanifest',
+  './icon.svg',
+  './icon-192.png',
+  './icon-512.png',
+];
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
@@ -30,10 +37,10 @@ self.addEventListener('fetch', (event) => {
       fetch(request)
         .then((response) => {
           const clone = response.clone();
-          caches.open(CACHE_NAME).then((cache) => cache.put('/index.html', clone)).catch(() => undefined);
+          caches.open(CACHE_NAME).then((cache) => cache.put('./index.html', clone)).catch(() => undefined);
           return response;
         })
-        .catch(() => caches.match('/index.html').then((cached) => cached || Response.error()))
+        .catch(() => caches.match('./index.html').then((cached) => cached || Response.error()))
     );
     return;
   }
