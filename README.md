@@ -38,7 +38,12 @@ scan_id,timestamp_ms,device_model,building,floor,room,spot,ssid,bssid,rssi_dbm,f
 
 ## Releases
 
-Pushing a `v*` tag triggers [`.github/workflows/android-release.yml`](.github/workflows/android-release.yml) to run `flutter analyze`, `flutter test`, build the Android release APK + SHA-256 checksum, and publish a GitHub Release.
+- **Download APK:** [GitHub Releases](https://github.com/Rish3666/ap-loc/releases) (`campus-mapper-0.0.2.apk` + `.sha256` checksum)
+- **Build status & logs:** [GitHub Actions](https://github.com/Rish3666/ap-loc/actions)
+
+Pushing a `v*` tag triggers [`.github/workflows/android-release.yml`](.github/workflows/android-release.yml) to run `flutter analyze`, `flutter test`, build the Android release APK + SHA-256 checksum, and publish a GitHub Release (~4–8 minutes per run).
+
+To install on Android: download the `.apk`, enable **Install unknown apps** for your browser or file manager, grant **Precise Location** + **Nearby Wi-Fi Devices**, and ensure system **Location** is turned on.
 
 ## Android Mapping Phone Tip
 
