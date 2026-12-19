@@ -668,5 +668,55 @@ void main() {
       expect(outcome.records.first.ssid, 'OddAP');
       expect(outcome.records.first.bssid, '');
     });
+
+    test('rejects stale cached results matching pre-scan baseline until fresh scan arrives', () async {
+      const stale = <ScannedAccessPoint>[
+        ScannedAccessPoint(
+          ssid: 'OldRoom',
+          bssid: 'AA:00:00:00:00:01',
+          rssiDbm: -55,
+          freqMhz: 5180,
+        ),
+      ];
+      const fresh = <ScannedAccessPoint>[
+        ScannedAccessPoint(
+          ssid: 'NewRoom',
+          bssid: 'BB:00:00:00:00:02',
+          rssiDbm: -49,
+          freqMhz: 5180,
+        ),
+      ];
+
+      final strictService = WifiScannerService(
+        gateway: gateway,
+        scanTimeout: const Duration(milliseconds: 200),
+        burstSpacing: Duration.zero,
+        rejectPreScanCache: true,
+        now: () => now,
+      );
+      addTearDown(strictService.dispose);
+
+      gateway.autoEmitAfterStart = false;
+      // 1st read = pre-scan baseline (stale), 2nd read = stale replay, 3rd read = fresh.
+      gateway.resultsQueue = <List<ScannedAccessPoint>>[stale, stale, fresh];
+
+      final future = strictService.scan(
+        deviceModel: 'Pixel 8',
+        building: 'ENG',
+        floor: '2',
+        room: '205',
+        spot: 'center',
+      );
+
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+      gateway.emitFreshResults(stale);
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+      gateway.emitFreshResults(fresh);
+
+      final outcome = await future;
+      expect(outcome.isSuccess, isTrue);
+      expect(outcome.records.single.ssid, 'NewRoom');
+      expect(outcome.records.single.bssid, 'BB:00:00:00:00:02');
+    });
   });
 }

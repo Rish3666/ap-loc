@@ -48,8 +48,14 @@ Future<void> main() async {
       preferences: preferences,
       storage: storage,
       supabaseService: supabaseService,
-      liveScanner: WifiScannerService(throttleTracker: sharedThrottle),
-      mapScanner: WifiScannerService(throttleTracker: sharedThrottle),
+      liveScanner: WifiScannerService(
+        throttleTracker: sharedThrottle,
+        rejectPreScanCache: true,
+      ),
+      mapScanner: WifiScannerService(
+        throttleTracker: sharedThrottle,
+        rejectPreScanCache: true,
+      ),
       ownsServices: true,
     ),
   );

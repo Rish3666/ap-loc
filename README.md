@@ -5,12 +5,12 @@ Multi-floor indoor positioning using existing Wi-Fi BSSIDs and RSSI telemetry - 
 
 | Directory | Description | Status |
 | --- | --- | --- |
-| `mobile/` | Flutter (Dart) Android-first Wi-Fi mapper and direct-Supabase Live tracker | Active (`v0.0.3`) |
+| `mobile/` | Flutter (Dart) Android-first Wi-Fi mapper and direct-Supabase Live tracker | Active (`v0.0.4`) |
 | `supabase/` | Single-table SQL (`survey_scans` + live `access_points` view with `ssid`) & RLS | Live (`pro loc tra`) |
 | `web/` | Student web dashboard | Placeholder |
 | `data/` | CSV schema documentation and synthetic sample | Active (`*.csv` dumps ignored) |
 
-## Features (`v0.0.3`)
+## Features (`v0.0.4`)
 
 - **Map tab (offline-first CSV logger + Supabase sync):**
   - Checks Precise Location permission and the system Location toggle before scanning.
@@ -38,7 +38,7 @@ scan_id,timestamp_ms,device_model,building,floor,room,spot,ssid,bssid,rssi_dbm,f
 
 ## Releases
 
-- **Download APK:** [GitHub Releases](https://github.com/Rish3666/ap-loc/releases) (`campus-mapper-0.0.3.apk` + `.sha256` checksum)
+- **Download APK:** [GitHub Releases](https://github.com/Rish3666/ap-loc/releases) (`campus-mapper-0.0.4.apk` + `.sha256` checksum)
 - **Build status & logs:** [GitHub Actions](https://github.com/Rish3666/ap-loc/actions)
 
 Pushing a `v*` tag triggers [`.github/workflows/android-release.yml`](.github/workflows/android-release.yml) to run `flutter analyze`, `flutter test`, build the Android release APK + SHA-256 checksum, and publish a GitHub Release (~4–8 minutes per run).

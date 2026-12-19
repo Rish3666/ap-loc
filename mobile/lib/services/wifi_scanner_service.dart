@@ -278,8 +278,9 @@ class WifiScannerService {
   WifiScannerService({
     WifiScanGateway? gateway,
     ThrottleTracker? throttleTracker,
-    this.scanTimeout = const Duration(seconds: 12),
-    this.burstSpacing = const Duration(milliseconds: 500),
+    this.scanTimeout = const Duration(seconds: 15),
+    this.burstSpacing = const Duration(milliseconds: 3500),
+    this.rejectPreScanCache = false,
     DateTime Function()? now,
     String Function()? idGenerator,
   }) : _gateway = gateway ?? PluginWifiScanGateway(),
@@ -292,16 +293,28 @@ class WifiScannerService {
   /// Exact short tip from `.planning/SPEC.md` and `.planning/UI-SPEC.md`.
   static const String throttleTip = 'Developer Options -> Wi-Fi scan throttling';
 
+  /// Deterministic `(bssid, rssi)` fingerprint used to reject stale Android
+  /// scan caches emitted before a new hardware radio sweep completes.
+  static String fingerprintOf(List<ScannedAccessPoint> accessPoints) {
+    final entries = accessPoints
+        .map((ap) => '${ap.bssid.trim().toLowerCase()}=${ap.rssiDbm}')
+        .toList()
+      ..sort();
+    return entries.join(',');
+  }
+
   final WifiScanGateway _gateway;
   final ThrottleTracker throttleTracker;
   final Duration scanTimeout;
   final Duration burstSpacing;
+  final bool rejectPreScanCache;
   final DateTime Function() _now;
   final String Function()? _idGenerator;
 
   int _scanCounter = 0;
   bool _disposed = false;
   bool _cancelRequested = false;
+  String? _lastCompletedFingerprint;
   StreamSubscription<List<ScannedAccessPoint>>? _activeSubscription;
   Completer<void>? _activeCompleter;
 
@@ -414,7 +427,19 @@ class WifiScannerService {
     final getGateError = _mapCanGetResults(canGet);
     if (getGateError != null) return getGateError;
 
-    final freshEvent = Completer<void>();
+    String? baselineFp;
+    if (rejectPreScanCache) {
+      try {
+        final preScan = await _gateway.getScannedResults();
+        if (preScan.isNotEmpty) {
+          baselineFp = fingerprintOf(preScan);
+        }
+      } catch (_) {
+        // Best-effort baseline; continue if cached read is unavailable.
+      }
+    }
+
+    var freshEvent = Completer<void>();
     _activeCompleter = freshEvent;
 
     StreamSubscription<List<ScannedAccessPoint>>? subscription;
@@ -454,16 +479,42 @@ class WifiScannerService {
         return ScanOutcome.cancelled();
       }
 
-      // Wait strictly for the fresh availability signal; never read stale cache.
-      await freshEvent.future.timeout(scanTimeout);
+      // Wait strictly for a genuinely fresh scan; reject stale cached copies
+      // matching either the pre-scan cache or the previous completed scan.
+      final elapsed = Stopwatch()..start();
+      List<ScannedAccessPoint> accessPoints;
+      while (true) {
+        final remaining = scanTimeout - elapsed.elapsed;
+        if (remaining <= Duration.zero) {
+          throw TimeoutException('Scan timed out.');
+        }
 
-      if (_disposed || _cancelRequested) {
-        return ScanOutcome.cancelled();
-      }
+        await freshEvent.future.timeout(remaining);
 
-      final accessPoints = await _gateway.getScannedResults();
-      if (_disposed || _cancelRequested) {
-        return ScanOutcome.cancelled();
+        if (_disposed || _cancelRequested) {
+          return ScanOutcome.cancelled();
+        }
+
+        final candidate = await _gateway.getScannedResults();
+        if (_disposed || _cancelRequested) {
+          return ScanOutcome.cancelled();
+        }
+
+        final fp = fingerprintOf(candidate);
+        final isStale = candidate.isNotEmpty &&
+            ((baselineFp != null && fp == baselineFp) ||
+                (_lastCompletedFingerprint != null &&
+                    fp == _lastCompletedFingerprint));
+        if (!isStale) {
+          accessPoints = candidate;
+          if (candidate.isNotEmpty) {
+            _lastCompletedFingerprint = fp;
+          }
+          break;
+        }
+
+        freshEvent = Completer<void>();
+        _activeCompleter = freshEvent;
       }
       final timestamp = _now();
       final scanId = _nextScanId(timestamp);
