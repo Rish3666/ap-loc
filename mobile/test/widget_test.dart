@@ -165,6 +165,10 @@ class _InMemoryCsvStorageService extends CsvStorageService {
   }
 
   @override
+  Future<List<WifiScanRecord>> loadRecordsForScanIds(Set<String> scanIds) async =>
+      _records.where((r) => scanIds.contains(r.scanId)).toList(growable: false);
+
+  @override
   Future<File?> exportFile() async => null;
 }
 

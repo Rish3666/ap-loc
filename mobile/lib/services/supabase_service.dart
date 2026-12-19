@@ -83,10 +83,12 @@ class SupabaseException implements Exception {
       : 'SupabaseException($statusCode): $message';
 }
 
-/// Aggregated AP lookup row from `public.access_points`.
+/// Aggregated AP lookup row from the `public.access_points` view over
+/// `public.survey_scans`.
 class AccessPointEntry {
   const AccessPointEntry({
     required this.bssid,
+    this.ssid,
     required this.building,
     required this.floor,
     required this.room,
@@ -99,6 +101,7 @@ class AccessPointEntry {
   factory AccessPointEntry.fromJson(Map<String, dynamic> json) {
     return AccessPointEntry(
       bssid: (json['bssid'] as String).trim().toLowerCase(),
+      ssid: json['ssid'] as String?,
       building: json['building'] as String,
       floor: json['floor'] as String,
       room: json['room'] as String,
@@ -110,6 +113,7 @@ class AccessPointEntry {
   }
 
   final String bssid;
+  final String? ssid;
   final String building;
   final String floor;
   final String room;
@@ -144,9 +148,8 @@ class LocateMatch {
 
 /// Direct PostgREST client for `pro loc tra` using only `sb_publishable_...`.
 ///
-/// - Writes survey scans via `POST /rest/v1/survey_scans` (`Prefer: return=minimal`).
-///   A statement-level Postgres trigger atomically refreshes `public.access_points`.
-/// - Reads aggregated AP rows via `GET /rest/v1/access_points`.
+/// - Writes survey scans to the single table `public.survey_scans` (`Prefer: return=minimal`).
+/// - Reads live aggregated AP rows (including `ssid`) from the `public.access_points` view.
 class SupabaseService {
   SupabaseService({
     SupabaseConfig? config,
@@ -158,7 +161,7 @@ class SupabaseService {
 
   static const int _queryChunkSize = 60;
   static const String _apSelectColumns =
-      'bssid,building,floor,room,band_ghz,median_rssi,sample_count,is_shared_zone';
+      'bssid,ssid,building,floor,room,band_ghz,median_rssi,sample_count,is_shared_zone';
 
   final SupabaseConfig config;
   final SupabaseTransport _transport;
@@ -167,8 +170,7 @@ class SupabaseService {
 
   /// Uploads one scan batch to `public.survey_scans`.
   ///
-  /// Uses `Prefer: return=minimal` because `anon` has INSERT-only RLS and
-  /// cannot SELECT rows back from `public.survey_scans`.
+  /// Uses `Prefer: return=minimal` for lightweight batch inserts.
   Future<int> uploadScanRecords(List<WifiScanRecord> records) async {
     if (records.isEmpty) return 0;
     if (!config.isConfigured) {

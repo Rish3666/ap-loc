@@ -128,6 +128,7 @@ void main() {
             body: jsonEncode(<Map<String, Object?>>[
               <String, Object?>{
                 'bssid': '02:00:00:00:00:01',
+                'ssid': 'CampusWiFi',
                 'building': 'ENG',
                 'floor': '2',
                 'room': '204',
@@ -138,6 +139,7 @@ void main() {
               },
               <String, Object?>{
                 'bssid': '02:00:00:00:00:02',
+                'ssid': 'CampusWiFi',
                 'building': 'ENG',
                 'floor': '2',
                 'room': '205',
@@ -148,6 +150,7 @@ void main() {
               },
               <String, Object?>{
                 'bssid': '02:00:00:00:00:03',
+                'ssid': 'CampusWiFi',
                 'building': 'ENG',
                 'floor': '1',
                 'room': '101',

@@ -1,17 +1,17 @@
 # supabase
 
-Database schema and migrations for the `ap-loc` hosted Supabase PostgreSQL project (`pro loc tra`, ref: `mneisdmohpqxtxcajzgc`). No FastAPI middleware is required: the Flutter app connects directly over HTTPS PostgREST using only the public publishable key (`sb_publishable_...`).
+Single-table database schema and migrations for the `ap-loc` hosted Supabase PostgreSQL project (`pro loc tra`, ref: `mneisdmohpqxtxcajzgc`). The Flutter app connects directly over HTTPS PostgREST using only the public publishable key (`sb_publishable_...`).
+
+## Current Schema (Single Table + Live View)
+
+- **Sole table — `public.survey_scans`** (`id`, `scan_id`, `timestamp_ms`, `device_model`, `building`, `floor`, `room`, `spot`, `ssid`, `bssid`, `rssi_dbm`, `freq_mhz`) with indexes on `bssid`, `(bssid, rssi_dbm DESC)`, `scan_id`, and `(building, floor, room)`.
+- **Live view — `public.access_points`** (`WITH (security_invoker = true)`) computed on the fly from `public.survey_scans`, including **`ssid`**, `bssid`, `building`, `floor`, `room`, `band_ghz`, `median_rssi`, `sample_count`, `is_shared_zone`, `is_5ghz`, and `priority_rank` for all scanned rooms (`>= 1` scan).
 
 ## Migrations
 
-1. [`migrations/20261219000001_initial_ap_loc_schema.sql`](migrations/20261219000001_initial_ap_loc_schema.sql)
-   - `public.survey_scans` — exact 11-column CSV rows (`id`, `scan_id`, `timestamp_ms`, `device_model`, `building`, `floor`, `room`, `spot`, `ssid`, `bssid`, `rssi_dbm`, `freq_mhz`) + indexes on `bssid`, `scan_id`, and `(building, floor, room)`.
-   - `public.access_points` — aggregated AP lookup keyed by lowercase `bssid` (`building`, `floor`, `room`, `band_ghz`, `median_rssi`, `sample_count`, `is_shared_zone`).
-   - `public.refresh_access_points()` — rebuilds `public.access_points`, ignoring readings weaker than `-85 dBm` or APs seen in fewer than 2 distinct scans.
-2. [`migrations/20261219000002_mobile_direct_rls.sql`](migrations/20261219000002_mobile_direct_rls.sql)
-   - `public.survey_scans`: `INSERT`-only RLS for `anon`/`authenticated` (clients must send `Prefer: return=minimal`; raw logs cannot be queried or deleted).
-   - `public.access_points`: `SELECT`-only RLS for `anon`/`authenticated` (aggregated BSSID lookup without SSIDs, device models, or timestamps).
-   - `private.refresh_access_points_after_insert()`: non-exposed statement-level trigger function that automatically refreshes `public.access_points` after every `INSERT` batch.
+1. [`migrations/20261219000001_initial_ap_loc_schema.sql`](migrations/20261219000001_initial_ap_loc_schema.sql) — initial schema.
+2. [`migrations/20261219000002_mobile_direct_rls.sql`](migrations/20261219000002_mobile_direct_rls.sql) — direct mobile RLS.
+3. [`migrations/20261219000003_single_table_survey_scans.sql`](migrations/20261219000003_single_table_survey_scans.sql) — drops `public.access_points` table + triggers, keeps `public.survey_scans` as the sole table, and creates the `security_invoker` `public.access_points` view with `ssid`.
 
 ## Security Rules
 

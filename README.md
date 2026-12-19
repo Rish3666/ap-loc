@@ -6,7 +6,7 @@ Multi-floor indoor positioning using existing Wi-Fi BSSIDs and RSSI telemetry - 
 | Directory | Description | Status |
 | --- | --- | --- |
 | `mobile/` | Flutter (Dart) Android-first Wi-Fi mapper and direct-Supabase Live tracker | Active (`v0.0.2`) |
-| `supabase/` | SQL migrations (`survey_scans`, `access_points`, auto-refresh trigger, RLS) | Live (`pro loc tra`) |
+| `supabase/` | Single-table SQL (`survey_scans` + live `access_points` view with `ssid`) & RLS | Live (`pro loc tra`) |
 | `web/` | Student web dashboard | Placeholder |
 | `data/` | CSV schema documentation and synthetic sample | Active (`*.csv` dumps ignored) |
 
@@ -21,11 +21,11 @@ Multi-floor indoor positioning using existing Wi-Fi BSSIDs and RSSI telemetry - 
   - Scans visible APs and queries Supabase `public.access_points` using only the publishable key (`sb_publishable_...`).
   - Prioritizes 5 GHz (`freq_mhz >= 5000`) known BSSIDs over 2.4 GHz and scores confidence (`High` / `Medium` / `Low`) from the top-1 vs top-2 RSSI margin (`>= 10 dBm` = `High`).
 
-## Supabase Architecture (No Separate Backend Needed)
+## Supabase Architecture (Single Table, No Separate Backend Needed)
 
-- Mobile connects directly to Supabase PostgREST using only `sb_publishable_...` (`Prefer: return=minimal` on inserts).
-- Strict Row Level Security makes `public.survey_scans` write-only for clients (raw logs stay private) and `public.access_points` read-only.
-- A non-exposed `private` schema `AFTER INSERT` statement trigger atomically calls `public.refresh_access_points()`.
+- **`public.survey_scans` is the single table** storing all raw scans (`ssid`, `bssid`, `rssi_dbm`, `freq_mhz`, `building`, `floor`, `room`, `spot`).
+- **`public.access_points` is a live SQL view** (`security_invoker = true`) computed directly from `public.survey_scans` with `ssid` and every scanned room (`>= 1` scan)—zero sync lag.
+- Mobile connects directly over PostgREST using only `sb_publishable_...` (`Prefer: return=minimal` on inserts) and auto-retries offline scans queued locally.
 - See [`supabase/README.md`](supabase/README.md) for migration and security details.
 
 ## CSV Header Contract

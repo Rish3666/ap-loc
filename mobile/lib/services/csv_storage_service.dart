@@ -182,6 +182,17 @@ class CsvStorageService {
     return _buildSnapshot(allRecords);
   });
 
+  /// Loads all saved rows matching any `scan_id` in [scanIds].
+  Future<List<WifiScanRecord>> loadRecordsForScanIds(Set<String> scanIds) =>
+      _synchronized(() async {
+        if (scanIds.isEmpty) return const <WifiScanRecord>[];
+        final file = await resolveFile();
+        final allRecords = await _readDataRecords(file);
+        return allRecords
+            .where((r) => scanIds.contains(r.scanId))
+            .toList(growable: false);
+      });
+
   /// Returns the backing CSV [File] if it exists and has at least one data row.
   Future<File?> exportFile() => _synchronized(() async {
     final file = await resolveFile();

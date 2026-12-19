@@ -132,6 +132,7 @@ class _MapperScreenState extends State<MapperScreen>
       _refreshGuardStatus(),
       _loadLatestSnapshot(),
     ]);
+    unawaited(_flushPendingSync());
   }
 
   @override
@@ -139,6 +140,7 @@ class _MapperScreenState extends State<MapperScreen>
     if (state == AppLifecycleState.resumed) {
       unawaited(_refreshGuardStatus());
       _syncCooldownFromTracker();
+      unawaited(_flushPendingSync());
     }
   }
 
@@ -412,10 +414,19 @@ class _MapperScreenState extends State<MapperScreen>
         if (cloud != null && scanRecords.isNotEmpty) {
           try {
             await cloud.uploadScanRecords(scanRecords);
-            nextSyncNote = 'Synced';
+            await _flushPendingSync();
+            final remainingPending = _preferences?.pendingSyncScanIds.length ?? 0;
+            nextSyncNote = remainingPending > 0
+                ? 'Synced ($remainingPending offline queued)'
+                : 'Synced';
             nextSyncOk = true;
           } catch (_) {
-            nextSyncNote = 'Saved offline';
+            final ids = scanRecords.map((r) => r.scanId).toSet();
+            await _preferences?.addPendingSyncScanIds(ids);
+            final pendingCount = _preferences?.pendingSyncScanIds.length ?? 0;
+            nextSyncNote = pendingCount > 1
+                ? 'Saved offline ($pendingCount queued)'
+                : 'Saved offline';
             nextSyncOk = false;
           }
         }
@@ -477,6 +488,32 @@ class _MapperScreenState extends State<MapperScreen>
     }
   }
 
+  Future<void> _flushPendingSync() async {
+    final cloud = widget.supabaseService;
+    final storage = _storage;
+    final prefs = _preferences;
+    if (cloud == null || storage == null || prefs == null) return;
+
+    final pendingIds = prefs.pendingSyncScanIds;
+    if (pendingIds.isEmpty) return;
+
+    for (final scanId in pendingIds) {
+      if (!mounted) return;
+      try {
+        final rows = await storage.loadRecordsForScanIds(<String>{scanId});
+        if (rows.isEmpty) {
+          await prefs.removePendingSyncScanId(scanId);
+          continue;
+        }
+        await cloud.uploadScanRecords(rows);
+        await prefs.removePendingSyncScanId(scanId);
+      } catch (_) {
+        // Stop on first failure so offline queues keep order until online.
+        break;
+      }
+    }
+  }
+
   Future<void> _handleUndo() async {
     final storage = _storage;
     if (storage == null) return;
@@ -487,6 +524,10 @@ class _MapperScreenState extends State<MapperScreen>
         _showSnack('No scans yet');
         return;
       }
+      if (result.removedScanId != null) {
+        await _preferences?.removePendingSyncScanId(result.removedScanId!);
+      }
+      if (!mounted) return;
       setState(() {
         _records = result.previousScanRecords;
         _latestSummary = result.previousScanRecords.isEmpty
