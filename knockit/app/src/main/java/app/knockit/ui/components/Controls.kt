@@ -149,7 +149,7 @@ fun StatusPill(
     Row(
         modifier = modifier
             .then(clickMod)
-            .glassCapsule(fill = if (p.dark) Color(0x1CFFFFFF) else Color(0x8FFFFFFF))
+            .glassCapsule(fill = if (p.dark) Color(0xA612161A) else Color(0xC4FFFFFF))
             .padding(start = 8.dp, end = 12.dp, top = 5.dp, bottom = 5.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(5.dp),
@@ -291,7 +291,7 @@ fun <T> SegmentedGlassStrip(
         modifier = modifier
             .fillMaxWidth()
             .height(height)
-            .glassCapsule(),
+            .glassCapsule(fill = if (p.dark) Color(0x1AFFFFFF) else Color(0xA3FFFFFF)),
     ) {
         val slotWidth = (maxWidth - inset * 2) / count
         val slotPx = with(density) { slotWidth.toPx() }.coerceAtLeast(1f)
@@ -596,7 +596,7 @@ fun GlassButton(
             .background(p.ink)
         GlassButtonStyle.DANGER -> Modifier
             .clip(KnockitRadius.CapsuleShape)
-            .background(p.danger)
+            .background(if (p.dark) Color(0xFFC92A2A) else Color(0xFFD92D20))
         GlassButtonStyle.SECONDARY -> Modifier.glassCapsule()
     }
     val fg = when (style) {

@@ -16,7 +16,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.DirectionsWalk
+import androidx.compose.material.icons.automirrored.rounded.DirectionsWalk
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.Sensors
 import androidx.compose.material.icons.rounded.Share
@@ -197,9 +197,13 @@ fun FacultyDetailSheet(
                     modifier = Modifier.padding(top = 2.dp),
                 ) {
                     Icon(
-                        imageVector = Icons.Rounded.DirectionsWalk,
+                        imageVector = Icons.AutoMirrored.Rounded.DirectionsWalk,
                         contentDescription = null,
-                        tint = if (shown.isLive) p.good else p.inkSoft,
+                        tint = if (shown.isLive) {
+                            if (p.dark) p.good else androidx.compose.ui.graphics.Color(0xFF0E6E58)
+                        } else {
+                            p.inkSoft
+                        },
                         modifier = Modifier.size(16.dp),
                     )
                     Text(

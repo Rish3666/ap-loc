@@ -59,11 +59,15 @@ import app.knockit.ui.theme.Knockit
 import app.knockit.ui.theme.KnockitPalette
 import app.knockit.ui.theme.KnockitRadius
 
-/** Semantic color for room confidence (`>= 75%` good, `>= 50%` warn, else muted bad). */
+/**
+ * Semantic color for room confidence (`>= 75%` good, `>= 50%` warn, else bad).
+ * Uses deepened Light-mode hues so small tabular mono text clears WCAG AA (`>= 4.5:1`)
+ * even over sky/sand-tinted morning glass cards.
+ */
 internal fun confidenceColor(confidence: Double, palette: KnockitPalette): Color = when {
-    confidence >= 0.75 -> palette.good
-    confidence >= 0.50 -> palette.warn
-    else -> palette.bad
+    confidence >= 0.75 -> if (palette.dark) palette.good else Color(0xFF0E6E58)
+    confidence >= 0.50 -> if (palette.dark) palette.warn else Color(0xFF8C560C)
+    else -> if (palette.dark) palette.bad else Color(0xFFB33824)
 }
 
 /**
@@ -283,11 +287,15 @@ private fun RoomPill(
 ) {
     val p = Knockit.colors
     val pillFill = when {
-        isLive && p.dark -> Color(0x1F4CC9A6)
-        isLive && !p.dark -> Color(0x1F17876E)
-        else -> if (p.dark) Color(0x14FFFFFF) else Color(0x75FFFFFF)
+        isLive && p.dark -> Color(0x224CC9A6)
+        isLive && !p.dark -> Color(0x1817876E)
+        else -> if (p.dark) Color(0x1AFFFFFF) else Color(0x99FFFFFF)
     }
-    val contentTint = if (isLive) p.good else p.inkSoft
+    val contentTint = if (isLive) {
+        if (p.dark) p.good else Color(0xFF0E6E58)
+    } else {
+        p.inkSoft
+    }
 
     Row(
         modifier = modifier
@@ -325,7 +333,11 @@ private fun PinStarButton(
     val src = remember { MutableInteractionSource() }
     val popScale = remember { Animatable(1f) }
     val tint by animateColorAsState(
-        targetValue = if (isPinned) p.warn else p.inkSoft.copy(alpha = 0.65f),
+        targetValue = if (isPinned) {
+            if (p.dark) p.warn else Color(0xFF8C560C)
+        } else {
+            p.inkSoft.copy(alpha = if (p.dark) 0.78f else 0.85f)
+        },
         animationSpec = KnockitMotion.FadeSpec(200),
         label = "pinStarTint",
     )

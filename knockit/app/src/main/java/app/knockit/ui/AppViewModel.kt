@@ -280,12 +280,12 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
             when (result) {
                 is UpdateCheckResult.UpdateAvailable -> {
                     val update = result.update
-                    val isDismissed = settingsStore.dismissedUpdateTag == update.tagName
                     _uiState.update { current ->
                         current.copy(
                             isCheckingUpdate = false,
                             availableUpdate = update,
-                            showUpdateDialog = manual || !isDismissed,
+                            // Always prompt on launch (and manual check) whenever a newer release exists.
+                            showUpdateDialog = true,
                             updateStatusMessage = "Update available: ${update.tagName}",
                             updateStatusIsError = false,
                         )
@@ -321,10 +321,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun onDismissUpdateDialog() {
-        val tag = _uiState.value.availableUpdate?.tagName
-        if (tag != null) {
-            settingsStore.dismissedUpdateTag = tag
-        }
+        // Hide only for the current session so the next launch prompts again until installed.
         _uiState.update { it.copy(showUpdateDialog = false) }
     }
 

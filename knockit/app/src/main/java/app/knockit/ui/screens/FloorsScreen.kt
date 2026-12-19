@@ -209,7 +209,7 @@ private fun FloorsHeroCard(
         Column(horizontalAlignment = Alignment.End) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                horizontalArrangement = Arrangement.spacedBy(2.dp),
             ) {
                 StatusDot(
                     color = if (isPreview) p.inkSoft else if (totalLive > 0) p.good else p.inkSoft,
@@ -279,12 +279,12 @@ private fun FloorAccordionCard(
                     .size(44.dp)
                     .clip(badgeShape)
                     .background(
-                        if (hasLive) p.good.copy(alpha = if (p.dark) 0.16f else 0.14f)
-                        else p.inkFaint,
+                        if (hasLive) p.good.copy(alpha = if (p.dark) 0.18f else 0.14f)
+                        else p.ink.copy(alpha = if (p.dark) 0.08f else 0.06f),
                     )
                     .border(
                         width = 0.8.dp,
-                        color = if (hasLive) p.good.copy(alpha = 0.36f) else p.glassEdgeLo,
+                        color = if (hasLive) p.good.copy(alpha = 0.38f) else p.glassEdgeLo,
                         shape = badgeShape,
                     ),
                 contentAlignment = Alignment.Center,
@@ -321,8 +321,13 @@ private fun FloorAccordionCard(
                 modifier = Modifier
                     .clip(KnockitRadius.CapsuleShape)
                     .background(
-                        if (hasLive) p.good.copy(alpha = if (p.dark) 0.16f else 0.13f)
-                        else p.inkFaint.copy(alpha = 0.65f),
+                        if (hasLive) p.good.copy(alpha = if (p.dark) 0.18f else 0.14f)
+                        else p.ink.copy(alpha = if (p.dark) 0.08f else 0.06f),
+                    )
+                    .border(
+                        width = 0.8.dp,
+                        color = if (hasLive) p.good.copy(alpha = 0.38f) else p.glassEdgeLo,
+                        shape = KnockitRadius.CapsuleShape,
                     )
                     .padding(horizontal = 10.dp, vertical = 5.dp),
                 verticalAlignment = Alignment.CenterVertically,
