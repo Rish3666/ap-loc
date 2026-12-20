@@ -1,4 +1,4 @@
-name: KNOCK APK Release
+name: locopin(prof.) APK Release
 
 on:
   push:
@@ -11,7 +11,7 @@ permissions:
 
 jobs:
   build-and-release-knock:
-    name: Build and Release KNOCK Android APK
+    name: Build and Release locopin(prof.) Android APK
     runs-on: ubuntu-latest
     timeout-minutes: 25
 
@@ -45,7 +45,7 @@ jobs:
         working-directory: knock
         run: flutter analyze
 
-      - name: Run KNOCK tests
+      - name: Run locopin(prof.) tests
         working-directory: knock
         run: flutter test
 
@@ -70,8 +70,9 @@ jobs:
           fi
 
           CLEAN_VER="$(printf '%s' "${RAW_TAG#knock-v}" | tr -c 'A-Za-z0-9._-' '-')"
-          APK_NAME="knock-${CLEAN_VER}.apk"
-          RELEASE_TITLE="KNOCK ${RAW_TAG#knock-}"
+          APK_NAME="locopin(prof.)-v${CLEAN_VER}.apk"
+          ARTIFACT_NAME="locopin-prof-v${CLEAN_VER}-apk"
+          RELEASE_TITLE="locopin(prof.) v${CLEAN_VER}"
           APK_PATH="dist/${APK_NAME}"
           SHA_PATH="dist/${APK_NAME}.sha256"
 
@@ -82,6 +83,7 @@ jobs:
 
           {
             echo "apk_name=${APK_NAME}"
+            echo "artifact_name=${ARTIFACT_NAME}"
             echo "apk_path=${APK_PATH}"
             echo "sha_path=${SHA_PATH}"
             echo "sha256=${SHA256}"
@@ -95,7 +97,7 @@ jobs:
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
-          name: ${{ steps.package.outputs.apk_name }}
+          name: ${{ steps.package.outputs.artifact_name }}
           path: dist/*
           retention-days: 30
 
@@ -116,7 +118,7 @@ jobs:
           cat > "$NOTES_FILE" <<EOF
           ## ${RELEASE_TITLE} — "Find the right door."
 
-          Standalone Android build of the **KNOCK** professor app (\`edu.woxsen.knock\`). Installs **side-by-side** alongside **Campus Mapper** (\`edu.campus.campus_mapper\`, untouched at \`v0.0.5\`).
+          Standalone Android build of the **locopin(prof.)** professor app (\`edu.woxsen.knock\`, in-app UI \`locopin\`). Installs **side-by-side** alongside **Campus Mapper** (\`edu.campus.campus_mapper\`) and **locopin(stu.)** (\`app.knockit\`).
 
           ### Asset & Integrity
           - **File:** \`${APK_NAME}\` (${APK_BYTES} bytes)

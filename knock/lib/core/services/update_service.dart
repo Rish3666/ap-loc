@@ -115,7 +115,8 @@ abstract final class UpdateLogic {
     String jsonBody, {
     required String currentVersion,
     String tagPrefix = UpdateConfig.tagPrefix,
-    String apkAssetPrefix = UpdateConfig.apkAssetPrefix,
+    String? apkAssetPrefix,
+    List<String> apkAssetPrefixes = UpdateConfig.apkAssetPrefixes,
     bool includePreReleases = UpdateConfig.includePreReleases,
   }) {
     final decoded = jsonDecode(jsonBody);
@@ -141,13 +142,20 @@ abstract final class UpdateLogic {
       final assets = entry['assets'];
       if (assets is! List<dynamic>) continue;
 
+      final allowedPrefixes = apkAssetPrefix != null
+          ? <String>[apkAssetPrefix]
+          : apkAssetPrefixes;
       Map<String, dynamic>? matchedAsset;
       for (final asset in assets) {
         if (asset is! Map<String, dynamic>) continue;
         final name = (asset['name'] as String? ?? '').trim();
+        final lowerName = name.toLowerCase();
         final url = (asset['browser_download_url'] as String? ?? '').trim();
-        if (name.startsWith(apkAssetPrefix) &&
-            name.toLowerCase().endsWith('.apk') &&
+        final prefixMatch = allowedPrefixes.any(
+          (prefix) => lowerName.startsWith(prefix.toLowerCase()),
+        );
+        if (prefixMatch &&
+            lowerName.endsWith('.apk') &&
             isAllowedDownloadUrl(url)) {
           matchedAsset = asset;
           break;
@@ -308,7 +316,7 @@ class KnockUpdateService {
     try {
       final request = await client.getUrl(uri).timeout(UpdateConfig.requestTimeout);
       request.headers.set('Accept', 'application/vnd.github+json');
-      request.headers.set('User-Agent', 'knock-app');
+      request.headers.set('User-Agent', 'locopin-prof-app');
       if (etag != null && etag.isNotEmpty) {
         request.headers.set('If-None-Match', etag);
       }
@@ -478,7 +486,7 @@ class KnockUpdateService {
         }
         final req = await client.getUrl(uri).timeout(UpdateConfig.requestTimeout);
         req.followRedirects = false;
-        req.headers.set('User-Agent', 'knock-app');
+        req.headers.set('User-Agent', 'locopin-prof-app');
         final res = await req.close().timeout(UpdateConfig.requestTimeout);
 
         if (res.isRedirect) {

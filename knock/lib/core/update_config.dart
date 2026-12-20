@@ -1,12 +1,20 @@
-/// GitHub Releases updater configuration for **KNOCK** only.
+/// GitHub Releases updater configuration for **locopin(prof.)** only.
 ///
-/// Matches ONLY tags starting with `knock-v` and `.apk` assets starting with
-/// `knock-` so it never offers `knockit-v*` or Campus Mapper survey releases.
+/// Matches ONLY tags starting with `knock-v` (preserving upgrade discovery for
+/// existing `v0.0.5` installs) and `.apk` assets starting with `locopin`,
+/// `locopin(prof.)`, `locopin.prof.`, or legacy `knock-` so it never offers
+/// `knockit-v*` or Campus Mapper survey releases.
 abstract final class UpdateConfig {
   static const String releasesOwner = 'Rish3666';
   static const String releasesRepo = 'ap-loc';
   static const String tagPrefix = 'knock-v';
-  static const String apkAssetPrefix = 'knock-';
+  static const String apkAssetPrefix = 'locopin';
+  static const List<String> apkAssetPrefixes = <String>[
+    'locopin(prof.)',
+    'locopin.prof.',
+    'locopin',
+    'knock-',
+  ];
   static const bool includePreReleases = true;
 
   static const Duration autoCheckInterval = Duration(hours: 12);

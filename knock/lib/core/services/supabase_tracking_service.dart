@@ -86,8 +86,8 @@ class KnockForegroundService {
     FlutterForegroundTask.init(
       androidNotificationOptions: AndroidNotificationOptions(
         channelId: 'knock_sharing_channel',
-        channelName: 'KNOCK Location Sharing',
-        channelDescription: 'Keeps KNOCK active while location sharing is on.',
+        channelName: 'locopin Location Sharing',
+        channelDescription: 'Keeps locopin active while location sharing is on.',
         channelImportance: NotificationChannelImportance.LOW,
         priority: NotificationPriority.LOW,
       ),
@@ -111,14 +111,14 @@ class KnockForegroundService {
         : 'Sharing your campus location';
     if (running) {
       await FlutterForegroundTask.updateService(
-        notificationTitle: 'KNOCK',
+        notificationTitle: 'locopin',
         notificationText: text,
       );
       return;
     }
     await FlutterForegroundTask.startService(
       serviceId: 4001,
-      notificationTitle: 'KNOCK',
+      notificationTitle: 'locopin',
       notificationText: text,
     );
   }

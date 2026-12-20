@@ -85,6 +85,36 @@ void main() {
       );
       expect(stableOnly, isNull);
     });
+
+    test('accepts locopin(prof.), locopin.prof., and locopin APK asset names', () {
+      for (final assetName in <String>[
+        'locopin(prof.)-0.0.6.apk',
+        'locopin.prof.-0.0.6.apk',
+        'locopin-0.0.6.apk',
+      ]) {
+        final payload = jsonEncode([
+          {
+            'tag_name': 'knock-v0.0.6',
+            'draft': false,
+            'prerelease': true,
+            'assets': [
+              {
+                'name': assetName,
+                'size': 4096,
+                'browser_download_url':
+                    'https://github.com/Rish3666/ap-loc/releases/download/knock-v0.0.6/$assetName',
+              }
+            ],
+          },
+        ]);
+        final match = UpdateLogic.pickNewestUpdate(
+          payload,
+          currentVersion: '0.0.5',
+        );
+        expect(match, isNotNull, reason: 'Expected $assetName to match');
+        expect(match!.apkName, assetName);
+      }
+    });
   });
 
   group('Snooze & 12-hour auto-check throttle', () {
