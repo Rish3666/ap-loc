@@ -176,12 +176,16 @@ abstract final class UpdateLogic {
     return best;
   }
 
-  /// Allows ONLY `https` URLs hosted on `github.com` or `objects.githubusercontent.com`.
+  /// Allows ONLY `https` URLs hosted on GitHub release domains
+  /// (`github.com`, `*.github.com`, `*.githubusercontent.com` — e.g.
+  /// `release-assets.githubusercontent.com` and `objects.githubusercontent.com`).
   static bool isAllowedDownloadUrl(String raw) {
     final uri = Uri.tryParse(raw);
     if (uri == null || uri.scheme.toLowerCase() != 'https') return false;
     final host = uri.host.toLowerCase();
-    return host == 'github.com' || host == 'objects.githubusercontent.com';
+    return host == 'github.com' ||
+        host.endsWith('.github.com') ||
+        host.endsWith('.githubusercontent.com');
   }
 
   static bool shouldAutoCheck({
@@ -501,12 +505,17 @@ class KnockUpdateService {
 
       final sink = file.openWrite();
       var received = 0;
+      var lastReportedPercent = -1;
       try {
-        await for (final chunk in response) {
+        await for (final chunk in response.timeout(const Duration(seconds: 60))) {
           sink.add(chunk);
           received += chunk.length;
           if (totalBytes > 0) {
-            onProgress((received / totalBytes).clamp(0.0, 1.0));
+            final pct = ((received / totalBytes) * 100).round().clamp(0, 100);
+            if (pct != lastReportedPercent) {
+              lastReportedPercent = pct;
+              onProgress((received / totalBytes).clamp(0.0, 1.0));
+            }
           }
         }
       } finally {

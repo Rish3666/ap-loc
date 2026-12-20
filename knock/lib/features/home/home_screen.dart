@@ -511,25 +511,29 @@ class _AvailabilityChip extends StatelessWidget {
                 ? null
                 : Border.all(color: p.glassBorder, width: BwBorder.width),
           ),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              if (selected) ...[
-                Container(
-                  width: 8,
-                  height: 8,
-                  decoration: BoxDecoration(
-                    color: fg,
-                    shape: BoxShape.circle,
+          child: AnimatedSize(
+            duration: duration,
+            curve: BwMotion.curve,
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (selected) ...[
+                  Container(
+                    width: 8,
+                    height: 8,
+                    decoration: BoxDecoration(
+                      color: fg,
+                      shape: BoxShape.circle,
+                    ),
                   ),
+                  const SizedBox(width: BwSpace.s),
+                ],
+                Text(
+                  availability.label,
+                  style: selected ? BwType.bodyStrong(fg) : BwType.body(fg),
                 ),
-                const SizedBox(width: BwSpace.s),
               ],
-              Text(
-                availability.label,
-                style: selected ? BwType.bodyStrong(fg) : BwType.body(fg),
-              ),
-            ],
+            ),
           ),
         ),
       ),

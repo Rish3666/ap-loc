@@ -247,14 +247,28 @@ class ProfessorNotifier extends AsyncNotifier<Professor> {
   }
 
   Future<void> setSharing(bool enabled) async {
-    final updated = await _repo.setSharing(enabled);
+    final current = state.value;
+    if (current != null) {
+      // Optimistic instant UI update (no wait for Supabase network round-trip).
+      state = AsyncData<Professor>(
+        current.copyWith(isSharing: enabled, clearPausedUntil: enabled),
+      );
+    }
     await ref.read(appPrefsProvider.notifier).setSharingEnabled(enabled);
+    final updated = await _repo.setSharing(enabled);
     if (ref.mounted) {
       state = AsyncData<Professor>(updated);
     }
   }
 
   Future<void> setAvailability(Availability availability) async {
+    final current = state.value;
+    if (current != null && current.availability != availability) {
+      // Optimistic instant UI update so chip switching is buttery smooth.
+      state = AsyncData<Professor>(
+        current.copyWith(availability: availability),
+      );
+    }
     final updated = await _repo.setAvailability(availability);
     if (ref.mounted) {
       state = AsyncData<Professor>(updated);

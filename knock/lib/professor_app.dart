@@ -38,6 +38,7 @@ class ProfessorApp extends ConsumerStatefulWidget {
 
 class _ProfessorAppState extends ConsumerState<ProfessorApp>
     with WidgetsBindingObserver {
+  final GlobalKey<NavigatorState> _navigatorKey = GlobalKey<NavigatorState>();
   int _replayCounter = 0;
   bool _pendingInstall = false;
   bool _splashCompleted = false;
@@ -118,9 +119,10 @@ class _ProfessorAppState extends ConsumerState<ProfessorApp>
       return;
     }
 
-    if (!mounted) return;
+    final navContext = _navigatorKey.currentContext;
+    if (navContext == null || !navContext.mounted) return;
     await showUpdateSheet(
-      context,
+      navContext,
       ref,
       release: release,
       onSnooze: () => store.setUpdateSnooze(
@@ -149,6 +151,7 @@ class _ProfessorAppState extends ConsumerState<ProfessorApp>
     final duration = BwMotion.resolve(context, BwMotion.theme);
 
     return MaterialApp(
+      navigatorKey: _navigatorKey,
       title: KnockBrand.appName,
       debugShowCheckedModeBanner: false,
       themeMode: _resolveThemeMode(appThemeMode),

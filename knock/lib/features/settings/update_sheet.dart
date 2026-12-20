@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -99,11 +100,18 @@ class _UpdateSheetContentState extends ConsumerState<_UpdateSheetContent> {
       if (mounted) {
         Navigator.of(context).pop();
       }
-    } catch (_) {
+    } catch (e) {
       if (!mounted) return;
+      final detail = switch (e) {
+        TimeoutException _ => 'Download timed out. Try again.',
+        SocketException _ => 'No internet connection. Try again.',
+        FormatException fe => fe.message,
+        HttpException he => he.message,
+        _ => 'Download failed. Check your connection and try again.',
+      };
       setState(() {
         _downloading = false;
-        _error = 'Download failed. Check your connection and try again.';
+        _error = detail;
       });
     }
   }
