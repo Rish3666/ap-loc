@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Door mark centered safely within the 66dp adaptive icon safe zone (x: 34..74, y: 28..80) -->
+    <!-- Outer rounded-rectangle door frame -->
+    <path
+        android:pathData="M42,28 L66,28 C70.4,28 74,31.6 74,36 L74,72 C74,76.4 70.4,80 66,80 L42,80 C37.6,80 34,76.4 34,72 L34,36 C34,31.6 37.6,28 42,28 Z"
+        android:strokeWidth="3.2"
+        android:strokeColor="#FFFFFF"
+        android:strokeLineJoin="round"
+        android:fillColor="#00000000" />
+    <!-- Inner subtle door panel -->
+    <path
+        android:pathData="M43,34 L65,34 C67.2,34 69,35.8 69,38 L69,70 C69,72.2 67.2,74 65,74 L43,74 C40.8,74 39,72.2 39,70 L39,38 C39,35.8 40.8,34 43,34 Z"
+        android:strokeWidth="1.6"
+        android:strokeColor="#FFFFFF"
+        android:fillColor="#1FFFFFFF" />
+    <!-- Round door handle dot -->
+    <path
+        android:pathData="M61.5,51.5 A3,3 0 1,1 61.49,51.5 Z"
+        android:fillColor="#FFFFFF" />
+</vector>

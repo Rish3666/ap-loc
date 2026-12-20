@@ -1,0 +1,333 @@
+import 'package:flutter/foundation.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../models/models.dart';
+import '../services/services.dart';
+import '../theme/bw_theme.dart';
+
+// -----------------------------------------------------------------------------
+// Overridable dependency providers
+// -----------------------------------------------------------------------------
+
+final clockProvider = Provider<DateTime Function()>((Ref ref) {
+  return DateTime.now;
+});
+
+final preferencesStoreProvider = Provider<PreferencesStore>((Ref ref) {
+  return PreferencesStore.inMemory();
+});
+
+final professorRepositoryProvider = Provider<ProfessorRepository>((Ref ref) {
+  return LocalProfessorRepository(
+    store: ref.watch(preferencesStoreProvider),
+    clock: ref.watch(clockProvider),
+  );
+});
+
+final scanServiceProvider = Provider<ScanService>((Ref ref) {
+  final service = EmptyScanService();
+  ref.onDispose(() {
+    service.dispose();
+  });
+  return service;
+});
+
+final permissionServiceProvider = Provider<PermissionService>((Ref ref) {
+  return DefaultPermissionService();
+});
+
+final configServiceProvider = Provider<ConfigService>((Ref ref) {
+  return DefaultConfigService();
+});
+
+final batteryServiceProvider = Provider<BatteryService>((Ref ref) {
+  return PlatformBatteryService();
+});
+
+// -----------------------------------------------------------------------------
+// Local preferences state
+// -----------------------------------------------------------------------------
+
+@immutable
+class AppPrefsState {
+  const AppPrefsState({
+    required this.consentAccepted,
+    required this.onboardingDone,
+    required this.sharingEnabled,
+    required this.autoOffHour,
+    required this.autoOffMinute,
+    required this.profileTitle,
+    required this.profileName,
+    required this.profileDepartment,
+    required this.profileEmail,
+    required this.themeMode,
+    required this.batteryBannerDismissed,
+  });
+
+  factory AppPrefsState.fromStore(PreferencesStore store) => AppPrefsState(
+    consentAccepted: store.consentAccepted,
+    onboardingDone: store.onboardingDone,
+    sharingEnabled: store.sharingEnabled,
+    autoOffHour: store.autoOffHour,
+    autoOffMinute: store.autoOffMinute,
+    profileTitle: store.profileTitle,
+    profileName: store.profileName,
+    profileDepartment: store.profileDepartment,
+    profileEmail: store.profileEmail,
+    themeMode: store.themeMode,
+    batteryBannerDismissed: store.batteryBannerDismissed,
+  );
+
+  final bool consentAccepted;
+  final bool onboardingDone;
+  final bool sharingEnabled;
+  final int autoOffHour;
+  final int autoOffMinute;
+  final String profileTitle;
+  final String profileName;
+  final String profileDepartment;
+  final String profileEmail;
+  final AppThemeMode themeMode;
+  final bool batteryBannerDismissed;
+
+  bool get hasProfile =>
+      profileName.trim().isNotEmpty &&
+      profileDepartment.trim().isNotEmpty &&
+      isValidWoxsenEmail(profileEmail);
+
+  AppPrefsState copyWith({
+    bool? consentAccepted,
+    bool? onboardingDone,
+    bool? sharingEnabled,
+    int? autoOffHour,
+    int? autoOffMinute,
+    String? profileTitle,
+    String? profileName,
+    String? profileDepartment,
+    String? profileEmail,
+    AppThemeMode? themeMode,
+    bool? batteryBannerDismissed,
+  }) {
+    return AppPrefsState(
+      consentAccepted: consentAccepted ?? this.consentAccepted,
+      onboardingDone: onboardingDone ?? this.onboardingDone,
+      sharingEnabled: sharingEnabled ?? this.sharingEnabled,
+      autoOffHour: autoOffHour ?? this.autoOffHour,
+      autoOffMinute: autoOffMinute ?? this.autoOffMinute,
+      profileTitle: profileTitle ?? this.profileTitle,
+      profileName: profileName ?? this.profileName,
+      profileDepartment: profileDepartment ?? this.profileDepartment,
+      profileEmail: profileEmail ?? this.profileEmail,
+      themeMode: themeMode ?? this.themeMode,
+      batteryBannerDismissed:
+          batteryBannerDismissed ?? this.batteryBannerDismissed,
+    );
+  }
+}
+
+class AppPrefsNotifier extends Notifier<AppPrefsState> {
+  PreferencesStore get _store => ref.read(preferencesStoreProvider);
+
+  @override
+  AppPrefsState build() {
+    return AppPrefsState.fromStore(ref.watch(preferencesStoreProvider));
+  }
+
+  Future<void> saveProfile({
+    required String title,
+    required String fullName,
+    required String department,
+    required String email,
+  }) async {
+    await _store.setProfile(
+      title: title,
+      fullName: fullName,
+      department: department,
+      email: email,
+    );
+    state = state.copyWith(
+      profileTitle: title.trim(),
+      profileName: fullName.trim(),
+      profileDepartment: department.trim(),
+      profileEmail: email.trim().toLowerCase(),
+    );
+    ref.invalidate(professorProvider);
+  }
+
+  Future<void> setConsentAccepted(bool value) async {
+    await _store.setConsentAccepted(value);
+    state = state.copyWith(consentAccepted: value);
+  }
+
+  Future<void> completeOnboarding() async {
+    await _store.setOnboardingDone(true);
+    state = state.copyWith(onboardingDone: true);
+  }
+
+  Future<void> setSharingEnabled(bool value) async {
+    await _store.setSharingEnabled(value);
+    state = state.copyWith(sharingEnabled: value);
+  }
+
+  Future<void> setAutoOffTime(int hour, int minute) async {
+    await _store.setAutoOffTime(hour, minute);
+    state = state.copyWith(autoOffHour: hour, autoOffMinute: minute);
+  }
+
+  Future<void> setThemeMode(AppThemeMode mode) async {
+    await _store.setThemeMode(mode);
+    state = state.copyWith(themeMode: mode);
+  }
+
+  Future<void> cycleThemeMode() => setThemeMode(state.themeMode.next);
+
+  Future<void> dismissBatteryBanner() async {
+    await _store.setBatteryBannerDismissed(true);
+    state = state.copyWith(batteryBannerDismissed: true);
+  }
+
+  Future<void> resetAll() async {
+    await _store.clearAll();
+    state = AppPrefsState.fromStore(_store);
+  }
+}
+
+final appPrefsProvider = NotifierProvider<AppPrefsNotifier, AppPrefsState>(
+  AppPrefsNotifier.new,
+);
+
+// -----------------------------------------------------------------------------
+// Battery optimization exemption provider
+// -----------------------------------------------------------------------------
+
+class BatteryExemptNotifier extends AsyncNotifier<bool> {
+  BatteryService get _service => ref.read(batteryServiceProvider);
+
+  @override
+  Future<bool> build() => _service.isIgnoringBatteryOptimizations();
+
+  Future<void> refresh() async {
+    final allowed = await _service.isIgnoringBatteryOptimizations();
+    if (ref.mounted) {
+      state = AsyncData<bool>(allowed);
+    }
+  }
+
+  Future<void> openSettings() => _service.openBatterySettings();
+}
+
+final batteryExemptProvider =
+    AsyncNotifierProvider<BatteryExemptNotifier, bool>(
+      BatteryExemptNotifier.new,
+    );
+
+// -----------------------------------------------------------------------------
+// Professor profile & sharing controller
+// -----------------------------------------------------------------------------
+
+class ProfessorNotifier extends AsyncNotifier<Professor> {
+  ProfessorRepository get _repo => ref.read(professorRepositoryProvider);
+
+  @override
+  Future<Professor> build() => _repo.getMe();
+
+  Future<void> refresh() async {
+    final updated = await _repo.getMe();
+    if (ref.mounted) {
+      state = AsyncData<Professor>(updated);
+    }
+  }
+
+  Future<void> setSharing(bool enabled) async {
+    final updated = await _repo.setSharing(enabled);
+    await ref.read(appPrefsProvider.notifier).setSharingEnabled(enabled);
+    if (ref.mounted) {
+      state = AsyncData<Professor>(updated);
+    }
+  }
+
+  Future<void> setAvailability(Availability availability) async {
+    final updated = await _repo.setAvailability(availability);
+    if (ref.mounted) {
+      state = AsyncData<Professor>(updated);
+    }
+  }
+
+  Future<void> setNote(String note) async {
+    final updated = await _repo.setNote(note);
+    if (ref.mounted) {
+      state = AsyncData<Professor>(updated);
+    }
+  }
+
+  Future<void> pauseSharing(Duration duration) async {
+    final updated = await _repo.pauseSharing(duration);
+    if (ref.mounted) {
+      state = AsyncData<Professor>(updated);
+    }
+  }
+
+  Future<void> resumeSharing() async {
+    final updated = await _repo.resumeSharing();
+    await ref.read(appPrefsProvider.notifier).setSharingEnabled(true);
+    if (ref.mounted) {
+      state = AsyncData<Professor>(updated);
+    }
+  }
+
+  Future<void> deleteMyData() async {
+    await _repo.deleteMyData();
+    await ref.read(appPrefsProvider.notifier).resetAll();
+    final updated = await _repo.getMe();
+    if (ref.mounted) {
+      state = AsyncData<Professor>(updated);
+    }
+  }
+
+  Future<void> signOut() async {
+    await _repo.signOut();
+    await ref.read(appPrefsProvider.notifier).resetAll();
+    final updated = await _repo.getMe();
+    if (ref.mounted) {
+      state = AsyncData<Professor>(updated);
+    }
+  }
+}
+
+final professorProvider = AsyncNotifierProvider<ProfessorNotifier, Professor>(
+  ProfessorNotifier.new,
+);
+
+// -----------------------------------------------------------------------------
+// Permissions, config, and diagnostics providers
+// -----------------------------------------------------------------------------
+
+class PermissionNotifier extends AsyncNotifier<PermissionState> {
+  PermissionService get _service => ref.read(permissionServiceProvider);
+
+  @override
+  Future<PermissionState> build() => _service.status();
+
+  Future<PermissionState> requestPermissions() async {
+    final result = await _service.request();
+    if (ref.mounted) {
+      state = AsyncData<PermissionState>(result);
+    }
+    return result;
+  }
+
+  Future<void> openSettings() => _service.openSettings();
+}
+
+final permissionStateProvider =
+    AsyncNotifierProvider<PermissionNotifier, PermissionState>(
+      PermissionNotifier.new,
+    );
+
+final appConfigProvider = FutureProvider<AppConfig>((Ref ref) {
+  return ref.watch(configServiceProvider).loadConfig();
+});
+
+final recentScansProvider = FutureProvider<List<ScanResult>>((Ref ref) {
+  return ref.watch(scanServiceProvider).getRecentScans();
+});

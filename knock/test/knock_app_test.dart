@@ -1,0 +1,216 @@
+import 'package:knock/core/core.dart';
+import 'package:knock/features/home/home.dart';
+import 'package:knock/features/settings/pause_sheet.dart';
+import 'package:knock/features/splash/splash.dart';
+import 'package:knock/professor_app.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+
+class _FakeBatteryService implements BatteryService {
+  bool allowed = false;
+  int opened = 0;
+
+  @override
+  Future<bool> isIgnoringBatteryOptimizations() async => allowed;
+
+  @override
+  Future<bool> openBatterySettings() async {
+    opened += 1;
+    return true;
+  }
+}
+
+void main() {
+  group('Custom pause logic', () {
+    test('future time today stays today', () {
+      final now = DateTime(2026, 12, 20, 10, 0);
+      final res = resolvePauseUntilTime(now: now, hour: 14, minute: 15);
+      expect(res.isTomorrow, isFalse);
+      expect(res.endTime, DateTime(2026, 12, 20, 14, 15));
+      expect(res.duration, const Duration(hours: 4, minutes: 15));
+    });
+
+    test('past time today rolls to tomorrow', () {
+      final now = DateTime(2026, 12, 20, 15, 0);
+      final res = resolvePauseUntilTime(now: now, hour: 14, minute: 15);
+      expect(res.isTomorrow, isTrue);
+      expect(res.endTime, DateTime(2026, 12, 21, 14, 15));
+    });
+
+    test('resume clears pause timestamp and restores sharing', () async {
+      final now = DateTime(2026, 12, 20, 10, 0);
+      final store = PreferencesStore.inMemory();
+      final repo = LocalProfessorRepository(store: store, clock: () => now);
+
+      await repo.pauseSharing(const Duration(minutes: 30));
+      expect(store.pausedUntil, DateTime(2026, 12, 20, 10, 30));
+
+      final resumed = await repo.resumeSharing();
+      expect(resumed.pausedUntil, isNull);
+      expect(resumed.isSharing, isTrue);
+      expect(store.pausedUntil, isNull);
+    });
+  });
+
+  group('Availability colors', () {
+    test('maps exact semantic colors per availability', () {
+      expect(
+        availabilityChipColors(Availability.free),
+        (bg: KnockAccents.freeGreen, fg: BwColors.black),
+      );
+      expect(
+        availabilityChipColors(Availability.busy),
+        (bg: KnockAccents.busyOrange, fg: BwColors.black),
+      );
+      expect(
+        availabilityChipColors(Availability.offDuty),
+        (bg: KnockAccents.offDutyRed, fg: BwColors.white),
+      );
+      expect(
+        availabilityChipColors(Availability.inClass),
+        (bg: BwColors.white, fg: BwColors.black),
+      );
+    });
+  });
+
+  group('Persistence: auto-off & three themes', () {
+    test('auto-off accepts any arbitrary hour and minute', () async {
+      final store = PreferencesStore.inMemory();
+      await store.setAutoOffTime(21, 47);
+      expect(store.autoOffHour, 21);
+      expect(store.autoOffMinute, 47);
+    });
+
+    test('three theme modes persist in PreferencesStore', () async {
+      final store = PreferencesStore.inMemory();
+      expect(store.themeMode, AppThemeMode.oledDark);
+
+      await store.setThemeMode(AppThemeMode.morning);
+      expect(store.themeMode, AppThemeMode.morning);
+
+      await store.setThemeMode(AppThemeMode.system);
+      expect(store.themeMode, AppThemeMode.system);
+    });
+  });
+
+  group('Layout: nav never overlaps last scrollable item', () {
+    for (final mode in [AppThemeMode.oledDark, AppThemeMode.morning]) {
+      testWidgets('Home clears floating nav in ${mode.label}', (tester) async {
+        tester.view.physicalSize = const Size(360, 800);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(tester.view.resetPhysicalSize);
+        addTearDown(tester.view.resetDevicePixelRatio);
+
+        final store = PreferencesStore.inMemory();
+        await store.setProfile(
+          title: '',
+          fullName: 'Test Faculty',
+          department: 'Design',
+          email: 'test@woxsen.edu.in',
+        );
+        await store.setOnboardingDone(true);
+        await store.setThemeMode(mode);
+
+        await tester.pumpWidget(
+          ProviderScope(
+            overrides: [
+              preferencesStoreProvider.overrideWithValue(store),
+              batteryServiceProvider.overrideWithValue(_FakeBatteryService()),
+            ],
+            child: const ProfessorApp(skipSplash: true),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        await tester.drag(
+          find.byType(SingleChildScrollView).first,
+          const Offset(0, -1000),
+        );
+        await tester.pumpAndSettle();
+
+        final noteRect = tester.getRect(find.byType(TextField).first);
+        final navTop = 800 - BwSpace.navMargin - BwSpace.navHeight;
+        expect(noteRect.bottom, lessThanOrEqualTo(navTop));
+      });
+    }
+  });
+
+  group('SplashDoor opening animation', () {
+    testWidgets('shows on cold start even with a saved profile', (tester) async {
+      final store = PreferencesStore.inMemory();
+      await store.setProfile(
+        title: 'Dr.',
+        fullName: 'Test Faculty',
+        department: 'Design',
+        email: 'test@woxsen.edu.in',
+      );
+      await store.setOnboardingDone(true);
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            preferencesStoreProvider.overrideWithValue(store),
+            batteryServiceProvider.overrideWithValue(_FakeBatteryService()),
+          ],
+          child: const ProfessorApp(),
+        ),
+      );
+      await tester.pump();
+      expect(find.byType(SplashDoor), findsOneWidget);
+      expect(find.byType(IgnorePointer), findsWidgets);
+    });
+
+    testWidgets('completes, removes overlay, and makes destination interactive',
+        (tester) async {
+      await tester.pumpWidget(
+        const MaterialApp(
+          home: SplashDoor(
+            destination: Scaffold(body: Center(child: Text('Ready'))),
+          ),
+        ),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 3000));
+      await tester.pumpAndSettle();
+      expect(find.text('Ready'), findsOneWidget);
+      expect(find.byType(CustomPaint), findsNothing);
+    });
+
+    testWidgets('tapping skips immediately with short fade', (tester) async {
+      await tester.pumpWidget(
+        const MaterialApp(
+          home: SplashDoor(
+            destination: Scaffold(body: Center(child: Text('Skipped'))),
+          ),
+        ),
+      );
+      await tester.pump();
+      await tester.tap(find.byType(GestureDetector).first);
+      await tester.pump(const Duration(milliseconds: 250));
+      expect(find.text('Skipped'), findsOneWidget);
+    });
+
+    testWidgets('reduce motion shows static version then fades to destination',
+        (tester) async {
+      await tester.pumpWidget(
+        const MediaQuery(
+          data: MediaQueryData(disableAnimations: true),
+          child: MaterialApp(
+            home: SplashDoor(
+              destination: Scaffold(body: Center(child: Text('Reduced'))),
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+      // Still visible during 300ms fade-in + 700ms hold!
+      await tester.pump(const Duration(milliseconds: 500));
+      expect(find.byType(CustomPaint), findsWidgets);
+      // Gone after 1250ms total.
+      await tester.pump(const Duration(milliseconds: 900));
+      await tester.pumpAndSettle();
+      expect(find.text('Reduced'), findsOneWidget);
+    });
+  });
+}
