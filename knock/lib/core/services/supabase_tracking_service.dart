@@ -95,7 +95,7 @@ class KnockForegroundService {
         showNotification: false,
       ),
       foregroundTaskOptions: ForegroundTaskOptions(
-        eventAction: ForegroundTaskEventAction.repeat(50000),
+        eventAction: ForegroundTaskEventAction.repeat(5000),
         autoRunOnBoot: false,
         allowWakeLock: true,
       ),
@@ -154,6 +154,8 @@ class SupabaseProfessorRepository implements ProfessorRepository {
   Timer? _scanTimer;
   bool _scanning = false;
   LocatedRoom? _lastLocated;
+  String? _lastScanFingerprint;
+  DateTime? _lastUpsertAt;
   final List<ScanResult> _recentScans = <ScanResult>[];
 
   String? get _uid => _client.auth.currentUser?.id;
@@ -233,6 +235,8 @@ class SupabaseProfessorRepository implements ProfessorRepository {
       _scanTimer = null;
       _debouncer.reset();
       _lastLocated = null;
+      _lastScanFingerprint = null;
+      _lastUpsertAt = null;
       unawaited(KnockForegroundService.stop());
       return;
     }
@@ -240,12 +244,18 @@ class SupabaseProfessorRepository implements ProfessorRepository {
     unawaited(KnockForegroundService.start(roomText: _lastLocated?.room));
     if (_scanTimer != null) return;
 
-    // Immediate first attempt + repeat every 50 seconds (45–60 s window).
+    // Immediate first attempt + check every 1 second for fastest live updates.
     unawaited(_performScanAndLocate());
     _scanTimer = Timer.periodic(
-      const Duration(seconds: 50),
+      const Duration(seconds: 1),
       (_) => unawaited(_performScanAndLocate()),
     );
+  }
+
+  String _fingerprintScans(List<ScannedAp> aps) {
+    final sorted = aps.map((ap) => '${ap.bssid.toLowerCase()}:${ap.rssi}').toList()
+      ..sort();
+    return sorted.join('|');
   }
 
   Future<void> _performScanAndLocate() async {
@@ -280,6 +290,23 @@ class SupabaseProfessorRepository implements ProfessorRepository {
           )
           .toList(growable: false);
 
+      final fingerprint = _fingerprintScans(scanAps);
+      final scanChanged = fingerprint != _lastScanFingerprint;
+
+      if (!scanChanged) {
+        // Scan cache hasn't changed yet (Android Wi-Fi throttling). Keep the
+        // live row fresh every second without hammering the locate_room RPC.
+        final lastSent = _lastUpsertAt;
+        if (_lastLocated != null &&
+            (lastSent == null ||
+                now.difference(lastSent) >= const Duration(seconds: 1))) {
+          _lastUpsertAt = now;
+          await _upsertRow(isLive: true, location: _lastLocated);
+        }
+        return;
+      }
+
+      _lastScanFingerprint = fingerprint;
       _recentScans.insert(0, ScanResult(timestamp: now, aps: scanAps));
       if (_recentScans.length > 10) {
         _recentScans.removeRange(10, _recentScans.length);
@@ -300,11 +327,14 @@ class SupabaseProfessorRepository implements ProfessorRepository {
           await _predictOffline(scanAps, now.millisecondsSinceEpoch);
       if (predicted == null) return;
 
-      final toSend = _debouncer.ingest(predicted, now);
-      if (toSend != null) {
-        _lastLocated = toSend;
-        await _upsertRow(isLive: true, location: toSend);
-        await KnockForegroundService.start(roomText: toSend.room);
+      // Push immediately whenever a fresh scan resolves a room (no 2-scan wait).
+      final roomChanged =
+          _lastLocated == null || !_lastLocated!.matchesRoom(predicted);
+      _lastLocated = predicted;
+      _lastUpsertAt = now;
+      await _upsertRow(isLive: true, location: predicted);
+      if (roomChanged) {
+        await KnockForegroundService.start(roomText: predicted.room);
       }
     } catch (_) {
       // Handle Wi-Fi throttling / offline errors silently without crashing.
@@ -397,6 +427,7 @@ class SupabaseProfessorRepository implements ProfessorRepository {
     await _store.setSharingEnabled(enabled);
     if (enabled) {
       await _store.setPausedUntil(null);
+      unawaited(_upsertRow(isLive: true, location: _lastLocated));
       _ensureScanLoop(true);
     } else {
       _ensureScanLoop(false);
@@ -443,6 +474,7 @@ class SupabaseProfessorRepository implements ProfessorRepository {
   Future<Professor> resumeSharing() async {
     await _store.setPausedUntil(null);
     await _store.setSharingEnabled(true);
+    unawaited(_upsertRow(isLive: true, location: _lastLocated));
     _ensureScanLoop(true);
     return _currentAsync();
   }

@@ -5,11 +5,13 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.updateAndGet
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 
 /**
@@ -31,6 +33,7 @@ class FacultyRepository(
     val lastSyncEpochMs: StateFlow<Long?> = _lastSyncEpochMs.asStateFlow()
 
     private var streamJob: Job? = null
+    private var pollJob: Job? = null
     private var started = false
 
     fun start() {
@@ -48,6 +51,17 @@ class FacultyRepository(
 
         scope.launch { refresh() }
         connectStream()
+        startPolling()
+    }
+
+    private fun startPolling() {
+        pollJob?.cancel()
+        pollJob = scope.launch {
+            while (isActive) {
+                delay(1_000L)
+                refresh()
+            }
+        }
     }
 
     suspend fun refresh(): Result<List<FacultyLocation>> {
@@ -119,6 +133,8 @@ class FacultyRepository(
         started = false
         streamJob?.cancel()
         streamJob = null
+        pollJob?.cancel()
+        pollJob = null
     }
 
     fun dispose() {
