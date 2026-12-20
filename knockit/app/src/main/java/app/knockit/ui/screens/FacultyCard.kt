@@ -16,6 +16,8 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -25,6 +27,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.LocationOff
 import androidx.compose.material.icons.rounded.Place
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.Star
@@ -71,9 +74,29 @@ internal fun confidenceColor(confidence: Double, palette: KnockitPalette): Color
 }
 
 /**
- * Sleek frosted glass faculty row card showing live initials halo, room capsule,
- * tabular confidence percentage, freshness label, and spring-animated pin toggle.
+ * Contrast-safe semantic color for faculty `availability` status labels.
+ * Returns `null` for neutral/custom strings so callers can use muted `inkSoft`.
  */
+internal fun availabilityAccent(availability: String, palette: KnockitPalette): Color? {
+    val norm = availability.trim().lowercase()
+    return when {
+        norm.contains("avail") || norm.contains("free") || norm.contains("office") || norm.contains("open") ->
+            if (palette.dark) palette.good else Color(0xFF0E6E58)
+        norm.contains("class") || norm.contains("meeting") || norm.contains("teach") ||
+            norm.contains("lecture") || norm.contains("lab") ->
+            if (palette.dark) palette.warn else Color(0xFF8C560C)
+        norm.contains("busy") || norm.contains("dnd") || norm.contains("do not") ->
+            if (palette.dark) palette.bad else Color(0xFFB33824)
+        else -> null
+    }
+}
+
+/**
+ * Sleek frosted glass faculty row card showing live initials halo, room capsule,
+ * optional availability pill & note, tabular confidence, freshness label, and
+ * spring-animated pin toggle.
+ */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun FacultyCard(
     faculty: FacultyLocation,
@@ -86,18 +109,17 @@ fun FacultyCard(
     val p = Knockit.colors
     val haptics = rememberKnockitHaptics()
     val cardInteraction = remember { MutableInteractionSource() }
-    val confColor = if (faculty.isLive) {
+    val showLiveLocation = faculty.isLive && faculty.hasLocation
+    val confColor = if (showLiveLocation) {
         confidenceColor(faculty.confidence, p)
     } else {
         p.inkSoft
     }
 
-    val roomLabel = when {
-        !faculty.isLive -> "Offline"
-        faculty.room.isNullOrBlank() -> "Locating..."
-        else -> faculty.room
-    }
+    val roomLabel = faculty.displayRoom
     val freshness = faculty.freshnessLabel(nowMs)
+    val availability = faculty.availabilityLabel
+    val note = faculty.noteText
 
     Row(
         modifier = modifier
@@ -124,7 +146,7 @@ fun FacultyCard(
 
         Spacer(Modifier.width(14.dp))
 
-        // Center: name, department, prominent room capsule, and floor/building caption.
+        // Center: name, department, room + optional availability pills, wayfinding, optional note.
         Column(
             modifier = Modifier.weight(1f),
             verticalArrangement = Arrangement.spacedBy(3.dp),
@@ -147,26 +169,35 @@ fun FacultyCard(
                 )
             }
 
-            Spacer(Modifier.height(4.dp))
+            Spacer(Modifier.height(3.dp))
 
-            RoomPill(
-                room = roomLabel,
-                isLive = faculty.isLive,
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalArrangement = Arrangement.spacedBy(5.dp),
+            ) {
+                RoomPill(
+                    room = roomLabel,
+                    isLive = showLiveLocation,
+                    hasLocation = faculty.hasLocation,
+                )
+                if (availability != null) {
+                    AvailabilityPill(label = availability)
+                }
+            }
+
+            Text(
+                text = faculty.wayfindingLine,
+                style = Knockit.type.caption,
+                color = p.inkSoft,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
             )
 
-            if (faculty.isLive && faculty.hasLocation) {
+            if (note != null) {
                 Text(
-                    text = "${faculty.floorLabel} · ${faculty.building}",
+                    text = note,
                     style = Knockit.type.caption,
-                    color = p.inkSoft,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            } else if (!faculty.isLive) {
-                Text(
-                    text = "Not sharing location",
-                    style = Knockit.type.caption,
-                    color = p.inkSoft,
+                    color = p.inkSoft.copy(alpha = if (p.dark) 0.88f else 0.92f),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -181,11 +212,19 @@ fun FacultyCard(
             verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
             Text(
-                text = if (faculty.isLive) "${faculty.confidencePercent}%" else "Off",
+                text = when {
+                    showLiveLocation -> "${faculty.confidencePercent}%"
+                    faculty.isLive -> "Live"
+                    else -> "Off"
+                },
                 style = Knockit.type.monoStrong.copy(
                     fontWeight = FontWeight.SemiBold,
                 ),
-                color = confColor,
+                color = if (faculty.isLive && !faculty.hasLocation) {
+                    if (p.dark) p.good else Color(0xFF0E6E58)
+                } else {
+                    confColor
+                },
                 maxLines = 1,
             )
 
@@ -293,17 +332,68 @@ internal fun FacultyInitialsAvatar(
     }
 }
 
+/**
+ * Compact contrast-safe status capsule for faculty `availability` labels
+ * (`Available`, `In Class`, `Busy`, etc.).
+ */
+@Composable
+internal fun AvailabilityPill(
+    label: String,
+    modifier: Modifier = Modifier,
+) {
+    val p = Knockit.colors
+    val accent = availabilityAccent(label, p)
+    val fill = when {
+        accent != null && p.dark -> accent.copy(alpha = 0.16f)
+        accent != null && !p.dark -> accent.copy(alpha = 0.11f)
+        p.dark -> p.ink.copy(alpha = 0.10f)
+        else -> p.ink.copy(alpha = 0.06f)
+    }
+    val borderColor = when {
+        accent != null -> accent.copy(alpha = if (p.dark) 0.36f else 0.28f)
+        else -> p.glassEdgeLo
+    }
+    val textColor = accent ?: p.inkSoft
+    val dotColor = accent ?: p.inkSoft
+
+    Row(
+        modifier = modifier
+            .clip(KnockitRadius.CapsuleShape)
+            .background(fill)
+            .border(0.75.dp, borderColor, KnockitRadius.CapsuleShape)
+            .padding(horizontal = 8.dp, vertical = 3.5.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(5.dp),
+    ) {
+        Box(
+            modifier = Modifier
+                .size(5.dp)
+                .clip(CircleShape)
+                .background(dotColor),
+        )
+        Text(
+            text = label,
+            style = Knockit.type.micro.copy(fontWeight = FontWeight.SemiBold),
+            color = textColor,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
+}
+
 @Composable
 private fun RoomPill(
     room: String,
     isLive: Boolean,
+    hasLocation: Boolean,
     modifier: Modifier = Modifier,
 ) {
     val p = Knockit.colors
     val pillFill = when {
         isLive && p.dark -> Color(0x224CC9A6)
         isLive && !p.dark -> Color(0x1817876E)
-        else -> if (p.dark) Color(0x1AFFFFFF) else Color(0x99FFFFFF)
+        p.dark -> p.ink.copy(alpha = 0.08f)
+        else -> p.ink.copy(alpha = 0.06f)
     }
     val contentTint = if (isLive) {
         if (p.dark) p.good else Color(0xFF0E6E58)
@@ -319,7 +409,7 @@ private fun RoomPill(
         horizontalArrangement = Arrangement.spacedBy(4.dp),
     ) {
         Icon(
-            imageVector = Icons.Rounded.Place,
+            imageVector = if (hasLocation) Icons.Rounded.Place else Icons.Rounded.LocationOff,
             contentDescription = null,
             tint = contentTint,
             modifier = Modifier.size(13.dp),

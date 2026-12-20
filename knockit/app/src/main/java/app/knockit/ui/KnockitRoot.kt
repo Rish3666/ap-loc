@@ -115,7 +115,7 @@ fun KnockitRoot(
             }
         }
 
-        val modalOpen = state.selectedFaculty != null || state.showUpdateDialog
+        val modalOpen = state.selectedFaculty != null || (splashDone && state.showUpdateDialog)
         val depth by animateFloatAsState(
             targetValue = if (modalOpen) 1f else 0f,
             animationSpec = spring(dampingRatio = 0.88f, stiffness = 310f),
@@ -150,7 +150,7 @@ fun KnockitRoot(
         BackHandler(enabled = state.selectedFaculty != null) {
             vm.onSelectFaculty(null)
         }
-        BackHandler(enabled = state.showUpdateDialog) {
+        BackHandler(enabled = splashDone && state.showUpdateDialog) {
             vm.onDismissUpdateDialog()
         }
 
@@ -258,7 +258,7 @@ fun KnockitRoot(
 
                     // Floating top wordmark header with scroll-aware frosted progressive scrim.
                     KnockitHeader(
-                        title = "KNOCKIT",
+                        title = "locopin",
                         statusText = headerStatusText,
                         statusKind = headerStatusKind,
                         scrolled = activeListScrolled,
@@ -301,10 +301,10 @@ fun KnockitRoot(
                     onDismiss = { vm.onSelectFaculty(null) },
                 )
 
-                // Frosted glass GitHub Releases update modal.
+                // Frosted glass GitHub Releases update modal (wait until cold-start splash finishes).
                 state.availableUpdate?.let { update ->
                     UpdateAvailableDialog(
-                        visible = state.showUpdateDialog,
+                        visible = splashDone && state.showUpdateDialog,
                         update = update,
                         progress = state.installProgress,
                         onUpdateNow = vm::onStartUpdateDownload,

@@ -1,4 +1,4 @@
-name: KNOCKIT APK Release
+name: locopin APK Release
 
 on:
   push:
@@ -11,7 +11,7 @@ permissions:
 
 jobs:
   build-and-release:
-    name: Build and Release KNOCKIT APK
+    name: Build and Release locopin APK
     runs-on: ubuntu-latest
     timeout-minutes: 25
 
@@ -41,9 +41,34 @@ jobs:
         working-directory: knockit
         run: ./gradlew :app:testDebugUnitTest --no-daemon
 
+      - name: Decode release keystore
+        id: keystore
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KNOCKIT_KEYSTORE_BASE64 }}
+        run: |
+          set -euo pipefail
+          if [[ -n "$KEYSTORE_BASE64" ]]; then
+            KS_PATH="${RUNNER_TEMP}/knockit-release.jks"
+            printf '%s' "$KEYSTORE_BASE64" | tr -d '[:space:]' | base64 -d > "$KS_PATH"
+            echo "keystore_path=${KS_PATH}" >> "$GITHUB_OUTPUT"
+            echo "signed_release=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "keystore_path=" >> "$GITHUB_OUTPUT"
+            echo "signed_release=false" >> "$GITHUB_OUTPUT"
+          fi
+
       - name: Build release APK
         working-directory: knockit
+        env:
+          KNOCKIT_KEYSTORE_PATH: ${{ steps.keystore.outputs.keystore_path }}
+          KNOCKIT_KEYSTORE_PASSWORD: ${{ secrets.KNOCKIT_KEYSTORE_PASSWORD }}
+          KNOCKIT_KEY_ALIAS: ${{ secrets.KNOCKIT_KEY_ALIAS }}
+          KNOCKIT_KEY_PASSWORD: ${{ secrets.KNOCKIT_KEY_PASSWORD }}
         run: ./gradlew :app:assembleRelease --no-daemon
+
+      - name: Clean up release keystore
+        if: always()
+        run: rm -f "${RUNNER_TEMP}/knockit-release.jks"
 
       - name: Package APK and SHA-256 checksum
         id: package
@@ -68,7 +93,7 @@ jobs:
 
           CLEAN_VER="$(printf '%s' "${RAW_TAG#knockit-v}" | tr -c 'A-Za-z0-9._-' '-')"
           APK_NAME="knockit-v${CLEAN_VER}.apk"
-          RELEASE_TITLE="KNOCKIT v${CLEAN_VER}"
+          RELEASE_TITLE="locopin v${CLEAN_VER}"
 
           if [[ "$CLEAN_VER" == *-* ]]; then
             IS_PRERELEASE="true"
@@ -116,18 +141,25 @@ jobs:
           APK_BYTES: ${{ steps.package.outputs.apk_bytes }}
           RELEASE_TITLE: ${{ steps.package.outputs.release_title }}
           IS_PRERELEASE: ${{ steps.package.outputs.is_prerelease }}
+          SIGNED_RELEASE: ${{ steps.keystore.outputs.signed_release }}
         run: |
           set -euo pipefail
+          if [[ "$SIGNED_RELEASE" == "true" ]]; then
+            SIGNING_NOTE="Signed with the permanent release keystore for seamless in-app upgrades."
+          else
+            SIGNING_NOTE="Signed with the debug key fallback (release keystore secret not configured)."
+          fi
+
           NOTES_FILE="$(mktemp)"
           cat > "$NOTES_FILE" <<EOF
           ## ${RELEASE_TITLE}
 
-          Native Android build of **KNOCKIT** — live faculty room locator powered by Supabase Realtime.
+          Native Android build of **locopin** — live faculty room locator powered by Supabase Realtime.
 
           ### Asset & Integrity
           - **File:** \`${APK_NAME}\` (${APK_BYTES} bytes)
           - **SHA-256:** \`${SHA256}\`
-          - **Signing:** Signed with the debug key for sideload testing.
+          - **Signing:** ${SIGNING_NOTE}
 
           ### Install & Update Notes
           1. Download \`${APK_NAME}\` on your Android device (Android 8.0+) and allow **Install unknown apps** when prompted.
@@ -135,11 +167,16 @@ jobs:
           EOF
 
           if gh release view "$TAG_NAME" >/dev/null 2>&1; then
-            gh release upload "$TAG_NAME" "$APK_PATH" "$SHA_PATH" --clobber
-            if [[ "$IS_PRERELEASE" == "true" ]]; then
-              gh release edit "$TAG_NAME" --title "$RELEASE_TITLE" --notes-file "$NOTES_FILE" --prerelease
+            EXISTING_ASSETS="$(gh release view "$TAG_NAME" --json assets --jq '.assets[].name')"
+            if printf '%s\n' "$EXISTING_ASSETS" | grep -Fxq "$APK_NAME"; then
+              echo "Release ${TAG_NAME} already has ${APK_NAME}; skipping upload to avoid overwriting."
             else
-              gh release edit "$TAG_NAME" --title "$RELEASE_TITLE" --notes-file "$NOTES_FILE" --prerelease=false
+              gh release upload "$TAG_NAME" "$APK_PATH" "$SHA_PATH"
+              if [[ "$IS_PRERELEASE" == "true" ]]; then
+                gh release edit "$TAG_NAME" --title "$RELEASE_TITLE" --notes-file "$NOTES_FILE" --prerelease
+              else
+                gh release edit "$TAG_NAME" --title "$RELEASE_TITLE" --notes-file "$NOTES_FILE" --prerelease=false
+              fi
             fi
           else
             if [[ "$IS_PRERELEASE" == "true" ]]; then

@@ -7,7 +7,7 @@ import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 
 /**
- * Mirrors the exact 10 columns of `public.faculty_locations` on Supabase.
+ * Mirrors the exact 12 columns of `public.faculty_locations` on Supabase.
  */
 @Serializable
 data class FacultyLocation(
@@ -27,24 +27,33 @@ data class FacultyLocation(
     val updatedAtEpochMs: Long
         get() = parseIsoEpochMs(updatedAt)
 
-    val hasLocation: Boolean
-        get() = !room.isNullOrBlank() && !floor.isNullOrBlank() && !building.isNullOrBlank()
-
     val confidencePercent: Int
         get() = (confidence.coerceIn(0.0, 1.0) * 100.0).roundToInt()
 
+    val hasLocation: Boolean
+        get() = !room.isNullOrBlank()
+
+    val displayRoom: String
+        get() = room?.trim()?.takeIf { it.isNotEmpty() } ?: "Location hidden"
+
+    val availabilityLabel: String?
+        get() = availability?.trim()?.takeIf { it.isNotEmpty() }
+
+    val noteText: String?
+        get() = note?.trim()?.takeIf { it.isNotEmpty() }
+
     val floorLabel: String
-        get() = if (floor.isNullOrBlank()) "" else CampusRoomCatalog.formatFloorLabel(floor)
+        get() = floor?.let { CampusRoomCatalog.formatFloorLabel(it) } ?: "Unknown"
 
     val wayfindingLine: String
         get() {
-            val b = building?.trim().orEmpty()
-            val fl = floorLabel
+            val cleanBuilding = building?.trim()?.takeIf { it.isNotEmpty() }
+            val cleanFloor = floor?.trim()?.takeIf { it.isNotEmpty() }?.let { CampusRoomCatalog.formatFloorLabel(it) }
             return when {
-                b.isNotEmpty() && fl.isNotEmpty() -> "$b · $fl"
-                b.isNotEmpty() -> b
-                fl.isNotEmpty() -> fl
-                else -> "Location hidden"
+                cleanBuilding != null && cleanFloor != null -> "$cleanBuilding · $cleanFloor"
+                cleanBuilding != null -> cleanBuilding
+                cleanFloor != null -> cleanFloor
+                else -> "Location unavailable"
             }
         }
 
@@ -102,9 +111,9 @@ enum class FloorFilter(
     F3("Floor 3", "3", "3"),
     F4("Floor 4", "4", "4");
 
-    fun matches(floor: String): Boolean {
+    fun matches(floor: String?): Boolean {
         val code = floorCode ?: return true
-        val clean = floor.trim().lowercase()
+        val clean = floor?.trim()?.lowercase()?.takeIf { it.isNotEmpty() } ?: return false
         if (code == "0" && (clean == "0" || clean == "ground" || clean == "g")) return true
         return clean == code
     }
@@ -234,10 +243,7 @@ object FacultyFiltering {
         val needle = query.trim().lowercase()
         return items
             .asSequence()
-            .filter { item ->
-                val f = item.floor.orEmpty()
-                floorFilter.floorCode == null || floorFilter.matches(f)
-            }
+            .filter { floorFilter.matches(it.floor) }
             .filter { item ->
                 if (needle.isEmpty()) {
                     true
@@ -246,7 +252,9 @@ object FacultyFiltering {
                         item.department.lowercase().contains(needle) ||
                         item.room.orEmpty().lowercase().contains(needle) ||
                         item.building.orEmpty().lowercase().contains(needle) ||
-                        item.floorLabel.lowercase().contains(needle)
+                        item.floorLabel.lowercase().contains(needle) ||
+                        item.availability.orEmpty().lowercase().contains(needle) ||
+                        item.note.orEmpty().lowercase().contains(needle)
                 }
             }
             .sortedWith(

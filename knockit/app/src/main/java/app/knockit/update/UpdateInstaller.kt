@@ -38,13 +38,15 @@ sealed interface InstallProgress {
  */
 object UpdateInstaller {
     private const val UPDATES_DIR = "updates"
-    private const val USER_AGENT = "KNOCKIT-Android"
+    private const val USER_AGENT = "locopin-Android"
     private const val BUFFER_BYTES = 64 * 1024
 
     private val client: OkHttpClient by lazy {
         OkHttpClient.Builder()
             .connectTimeout(15, TimeUnit.SECONDS)
             .readTimeout(30, TimeUnit.SECONDS)
+            .followRedirects(true)
+            .followSslRedirects(true)
             .build()
     }
 
@@ -164,13 +166,22 @@ object UpdateInstaller {
     fun installPermissionIntent(context: Context): Intent =
         Intent(
             Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
-            Uri.parse("package:${context.packageName}"),
+            Uri.fromParts("package", context.packageName, null),
         ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
 
     fun openInstallPermission(context: Context): Boolean {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return true
-        return runCatching {
+        val scoped = runCatching {
             context.startActivity(installPermissionIntent(context))
+            true
+        }.getOrDefault(false)
+        if (scoped) return true
+        // Fallback for OEM ROMs that reject the package-scoped URI.
+        return runCatching {
+            context.startActivity(
+                Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+            )
             true
         }.getOrDefault(false)
     }

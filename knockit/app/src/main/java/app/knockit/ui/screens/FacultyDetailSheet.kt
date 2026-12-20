@@ -8,6 +8,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -17,6 +19,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.DirectionsWalk
+import androidx.compose.material.icons.automirrored.rounded.Notes
+import androidx.compose.material.icons.rounded.LocationOff
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.Sensors
 import androidx.compose.material.icons.rounded.Share
@@ -34,6 +38,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -56,9 +61,10 @@ private val ClockFormatter: DateTimeFormatter = DateTimeFormatter.ofPattern("HH:
 
 /**
  * Draggable iOS-style frosted detail sheet for a selected faculty member.
- * Shows live room, Law-block wayfinding, animated confidence fill bar,
- * freshness metadata, Pin/Unpin toggle, and plain-text Share action.
+ * Shows live room (or graceful hidden state), availability pill, optional note,
+ * wayfinding, animated confidence fill bar, freshness metadata, Pin/Unpin, and Share.
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun FacultyDetailSheet(
     faculty: FacultyLocation?,
@@ -85,13 +91,14 @@ fun FacultyDetailSheet(
         maxHeightFraction = 0.88f,
     ) {
         if (shown != null) {
-            val confColor = if (shown.isLive) {
+            val showLiveLocation = shown.isLive && shown.hasLocation
+            val confColor = if (showLiveLocation) {
                 confidenceColor(shown.confidence, p)
             } else {
                 p.inkSoft
             }
             val barProgress = remember(shown.facultyId) { Animatable(0f) }
-            val targetConfidence = if (shown.isLive) {
+            val targetConfidence = if (showLiveLocation) {
                 shown.confidence.toFloat().coerceIn(0f, 1f)
             } else {
                 0f
@@ -111,7 +118,7 @@ fun FacultyDetailSheet(
                 }
             }
 
-            // Header: initials halo, name, department, status badge.
+            // Header: initials halo, name, department, status & optional availability pills.
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -154,13 +161,22 @@ fun FacultyDetailSheet(
                     isPreview && shown.isLive -> Triple("Preview · Live", p.inkSoft, true)
                     isPreview -> Triple("Preview · Away", p.inkSoft, false)
                     shown.isLive -> Triple("Live now", p.good, true)
-                    else -> Triple("Last seen", p.inkSoft, false)
+                    else -> Triple("Offline", p.inkSoft, false)
                 }
-                StatusPill(
-                    label = badgeLabel,
-                    color = badgeColor,
-                    pulsing = badgePulse,
-                )
+
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    StatusPill(
+                        label = badgeLabel,
+                        color = badgeColor,
+                        pulsing = badgePulse,
+                    )
+                    shown.availabilityLabel?.let { availability ->
+                        AvailabilityPill(label = availability)
+                    }
+                }
             }
 
             Spacer(Modifier.height(22.dp))
@@ -175,22 +191,22 @@ fun FacultyDetailSheet(
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 Text(
-                    text = if (shown.isLive) "CURRENT ROOM" else "LAST RECORDED ROOM",
+                    text = when {
+                        !shown.hasLocation -> "LOCATION"
+                        shown.isLive -> "CURRENT ROOM"
+                        else -> "LAST RECORDED ROOM"
+                    },
                     style = Knockit.type.micro,
                     color = p.inkSoft,
                 )
 
                 Text(
-                    text = when {
-                        !shown.isLive -> "Offline"
-                        shown.room.isNullOrBlank() -> "Locating..."
-                        else -> shown.room
-                    },
+                    text = shown.displayRoom,
                     style = Knockit.type.hero.copy(
                         fontSize = Knockit.type.title.fontSize * 1.15f,
                         lineHeight = Knockit.type.title.lineHeight * 1.1f,
                     ),
-                    color = p.ink,
+                    color = if (shown.hasLocation) p.ink else p.inkSoft,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -201,10 +217,14 @@ fun FacultyDetailSheet(
                     modifier = Modifier.padding(top = 2.dp),
                 ) {
                     Icon(
-                        imageVector = Icons.AutoMirrored.Rounded.DirectionsWalk,
+                        imageVector = if (shown.hasLocation) {
+                            Icons.AutoMirrored.Rounded.DirectionsWalk
+                        } else {
+                            Icons.Rounded.LocationOff
+                        },
                         contentDescription = null,
-                        tint = if (shown.isLive) {
-                            if (p.dark) p.good else androidx.compose.ui.graphics.Color(0xFF0E6E58)
+                        tint = if (showLiveLocation) {
+                            if (p.dark) p.good else Color(0xFF0E6E58)
                         } else {
                             p.inkSoft
                         },
@@ -217,6 +237,32 @@ fun FacultyDetailSheet(
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
+                }
+
+                shown.noteText?.let { note ->
+                    HorizontalDivider(
+                        color = p.inkFaint,
+                        thickness = 0.75.dp,
+                        modifier = Modifier.padding(vertical = 4.dp),
+                    )
+                    Row(
+                        verticalAlignment = Alignment.Top,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Rounded.Notes,
+                            contentDescription = null,
+                            tint = p.inkSoft,
+                            modifier = Modifier
+                                .padding(top = 2.dp)
+                                .size(15.dp),
+                        )
+                        Text(
+                            text = note,
+                            style = Knockit.type.body,
+                            color = p.ink,
+                        )
+                    }
                 }
             }
 
@@ -242,7 +288,11 @@ fun FacultyDetailSheet(
                         color = p.inkSoft,
                     )
                     Text(
-                        text = if (shown.isLive) "${shown.confidencePercent}%" else "Offline",
+                        text = when {
+                            showLiveLocation -> "${shown.confidencePercent}%"
+                            shown.isLive -> "Unavailable"
+                            else -> "Offline"
+                        },
                         style = Knockit.type.monoStrong.copy(fontWeight = FontWeight.SemiBold),
                         color = confColor,
                     )
@@ -373,28 +423,28 @@ private fun shareFacultyLocation(
     faculty: FacultyLocation,
     nowMs: Long,
 ) {
-    val roomPart = when {
-        !faculty.isLive -> "Offline"
-        faculty.room.isNullOrBlank() -> "Locating..."
-        else -> faculty.room
-    }
-    val statusPart = if (faculty.isLive) {
-        "Live · ${faculty.confidencePercent}% confidence"
-    } else {
-        "Last seen ${faculty.freshnessLabel(nowMs)}"
+    val roomPart = faculty.displayRoom
+    val statusPart = when {
+        faculty.isLive && faculty.hasLocation -> "Live · ${faculty.confidencePercent}% confidence"
+        faculty.isLive -> "Live · ${faculty.wayfindingLine}"
+        else -> "Offline · updated ${faculty.freshnessLabel(nowMs)}"
     }
     val shareText = buildString {
         append(faculty.facultyName)
         if (faculty.department.isNotBlank()) {
             append(" (${faculty.department})")
         }
+        faculty.availabilityLabel?.let { append(" · $it") }
         append("\n")
         append(roomPart)
-        append(" — ")
-        append(faculty.wayfindingLine)
+        if (faculty.hasLocation) {
+            append(" — ")
+            append(faculty.wayfindingLine)
+        }
+        faculty.noteText?.let { append("\nNote: $it") }
         append("\n")
         append(statusPart)
-        append("\nShared via KNOCKIT")
+        append("\nShared via locopin")
     }
     val intent = Intent(Intent.ACTION_SEND).apply {
         type = "text/plain"

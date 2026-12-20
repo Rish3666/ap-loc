@@ -31,14 +31,14 @@ enum class HeaderStatusKind {
 }
 
 /**
- * Floating centered heavy **`KNOCKIT`** wordmark header (`44.sp`, Black weight, `+0.05.em` tracking)
+ * Floating centered heavy **`locopin`** wordmark header (`36.sp`, Black weight, `-0.025.em` tracking)
  * layered over a progressive frosted gradient backdrop, with an optional compact animated status pill
  * and trailing circular glass action button.
  */
 @Composable
 fun KnockitHeader(
     modifier: Modifier = Modifier,
-    title: String = "KNOCKIT",
+    title: String = "locopin",
     statusText: String? = null,
     statusKind: HeaderStatusKind = HeaderStatusKind.LIVE,
     scrolled: Boolean = false,

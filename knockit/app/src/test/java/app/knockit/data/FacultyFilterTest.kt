@@ -50,11 +50,27 @@ class FacultyFilterTest {
             confidence = 0.92,
             isLive = true,
             updatedAt = "2026-12-20T04:15:00Z",
+            availability = "Available",
+            note = "Walk-ins welcome",
+        ),
+        FacultyLocation(
+            facultyId = "f5",
+            facultyName = "Dr. Vikram Patel",
+            department = "International Law",
+            building = null,
+            floor = null,
+            room = null,
+            confidence = 0.0,
+            isLive = false,
+            updatedAt = "2026-12-20T02:00:00Z",
+            sourceDevice = "android",
+            availability = "Busy",
+            note = "In conference",
         ),
     )
 
     @Test
-    fun searchMatchesNameDepartmentRoomBuildingAndFloor_caseInsensitive() {
+    fun searchMatchesNameDepartmentRoomBuildingFloorAvailabilityAndNote_caseInsensitive() {
         assertEquals(
             listOf("f1"),
             FacultyFiltering.filterAndSort(items, "kavita", FloorFilter.ALL, emptySet()).map { it.facultyId },
@@ -72,6 +88,14 @@ class FacultyFilterTest {
             FacultyFiltering.filterAndSort(items, "ground", FloorFilter.ALL, emptySet()).map { it.facultyId },
         )
         assertEquals(
+            listOf("f4"),
+            FacultyFiltering.filterAndSort(items, "walk-ins", FloorFilter.ALL, emptySet()).map { it.facultyId },
+        )
+        assertEquals(
+            listOf("f5"),
+            FacultyFiltering.filterAndSort(items, "BUSY", FloorFilter.ALL, emptySet()).map { it.facultyId },
+        )
+        assertEquals(
             4,
             FacultyFiltering.filterAndSort(items, "law-block", FloorFilter.ALL, emptySet()).size,
         )
@@ -81,7 +105,11 @@ class FacultyFilterTest {
     }
 
     @Test
-    fun floorFilterPills_filterExactFloors() {
+    fun floorFilterPills_filterExactFloorsAndHandleNullSafely() {
+        assertEquals(
+            5,
+            FacultyFiltering.filterAndSort(items, "", FloorFilter.ALL, emptySet()).size,
+        )
         assertEquals(
             listOf("f1"),
             FacultyFiltering.filterAndSort(items, "", FloorFilter.GROUND, emptySet()).map { it.facultyId },
@@ -105,9 +133,9 @@ class FacultyFilterTest {
             items = items,
             query = "",
             floorFilter = FloorFilter.ALL,
-            pinnedIds = setOf("f3"), // offline, oldest, but pinned -> must come first!
+            pinnedIds = setOf("f3"), // offline, pinned -> must come first!
         )
-        assertEquals(listOf("f3", "f4", "f2", "f1"), sorted.map { it.facultyId })
+        assertEquals(listOf("f3", "f4", "f2", "f1", "f5"), sorted.map { it.facultyId })
     }
 
     @Test

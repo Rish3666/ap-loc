@@ -46,6 +46,45 @@ class SupabaseParsingTest {
         assertEquals("Pixel 8", item.sourceDevice)
         assertEquals("Ground", item.floorLabel)
         assertEquals("AS", item.initials)
+        assertTrue(item.hasLocation)
+        assertEquals("Moot Court (E-008)", item.displayRoom)
+    }
+
+    @Test
+    fun parseFacultyList_liveProductionNullableRowAndAvailabilityNote() {
+        val raw = """
+            [
+              {
+                "faculty_id": "prof_live_1",
+                "faculty_name": "Dr. Farhan Ansari",
+                "department": "Law",
+                "building": null,
+                "floor": null,
+                "room": null,
+                "confidence": 0,
+                "is_live": false,
+                "updated_at": "2026-12-20T08:30:00Z",
+                "source_device": "android",
+                "availability": "Busy",
+                "note": "Back after lunch"
+              }
+            ]
+        """.trimIndent()
+
+        val result = SupabaseJsonParser.parseFacultyList(raw)
+        assertEquals(1, result.size)
+        val row = result.first()
+        assertNull(row.building)
+        assertNull(row.floor)
+        assertNull(row.room)
+        assertEquals(0, row.confidencePercent)
+        assertEquals(false, row.isLive)
+        assertEquals("android", row.sourceDevice)
+        assertEquals("Busy", row.availabilityLabel)
+        assertEquals("Back after lunch", row.noteText)
+        assertEquals(false, row.hasLocation)
+        assertEquals("Location hidden", row.displayRoom)
+        assertEquals("Unknown", row.floorLabel)
     }
 
     @Test
@@ -74,7 +113,9 @@ class SupabaseParsingTest {
                     "room": "Classroom 204",
                     "confidence": 0.91,
                     "is_live": true,
-                    "updated_at": "2026-12-20T04:20:00Z"
+                    "updated_at": "2026-12-20T04:20:00Z",
+                    "availability": "In Class",
+                    "note": "Office hours at 3 PM"
                   }
                 }
               }
@@ -85,6 +126,8 @@ class SupabaseParsingTest {
         assertTrue(insertEvent is RealtimeEvent.Insert)
         assertEquals("f_10", (insertEvent as RealtimeEvent.Insert).record.facultyId)
         assertEquals("Classroom 204", insertEvent.record.room)
+        assertEquals("In Class", insertEvent.record.availabilityLabel)
+        assertEquals("Office hours at 3 PM", insertEvent.record.noteText)
 
         val updateV1 = """
             {
@@ -95,11 +138,14 @@ class SupabaseParsingTest {
                 "record": {
                   "faculty_id": "f_10",
                   "faculty_name": "Prof. Rao",
-                  "floor": "3",
-                  "room": "Computer Lab",
-                  "confidence": 0.88,
-                  "is_live": true,
-                  "updated_at": "2026-12-20T04:25:00Z"
+                  "building": null,
+                  "floor": null,
+                  "room": null,
+                  "confidence": 0.0,
+                  "is_live": false,
+                  "updated_at": "2026-12-20T04:25:00Z",
+                  "availability": "Away",
+                  "note": null
                 }
               }
             }
@@ -107,7 +153,13 @@ class SupabaseParsingTest {
 
         val updateEvent = SupabaseJsonParser.parseRealtimeMessage(updateV1)
         assertTrue(updateEvent is RealtimeEvent.Update)
-        assertEquals("Computer Lab", (updateEvent as RealtimeEvent.Update).record.room)
+        val updated = (updateEvent as RealtimeEvent.Update).record
+        assertNull(updated.building)
+        assertNull(updated.floor)
+        assertNull(updated.room)
+        assertEquals("Location hidden", updated.displayRoom)
+        assertEquals("Away", updated.availabilityLabel)
+        assertNull(updated.noteText)
 
         val deleteV2 = """
             {

@@ -92,10 +92,10 @@ fun FloorsScreen(
     val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     val floors = CampusRoomCatalog.floors
 
-    // Group live faculty by normalized floor code.
+    // Group live faculty with known floors by normalized floor code.
     val liveByFloor = remember(locations) {
         locations
-            .filter { it.isLive }
+            .filter { it.isLive && !it.floor.isNullOrBlank() }
             .groupBy { normalizeFloorCode(it.floor) }
             .mapValues { (_, list) ->
                 list.sortedWith(
@@ -411,7 +411,7 @@ private fun FloorAccordionCard(
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     floor.rooms.forEach { roomName ->
                         val occupants = remember(liveFaculty, roomName) {
-                            liveFaculty.filter { roomMatches(it.room, roomName) }
+                            liveFaculty.filter { !it.room.isNullOrBlank() && roomMatches(it.room, roomName) }
                         }
                         FloorRoomRow(
                             roomName = roomName,
@@ -486,8 +486,12 @@ private fun FloorFacultyRow(
                 }
             }
             Spacer(Modifier.height(2.dp))
+            val subtitle = buildString {
+                append(faculty.displayRoom)
+                faculty.availabilityLabel?.let { append(" · ").append(it) }
+            }
             Text(
-                text = faculty.room.ifBlank { "Location updating" },
+                text = subtitle,
                 style = Knockit.type.caption,
                 color = p.inkSoft,
                 maxLines = 1,
@@ -581,15 +585,16 @@ private fun FloorRoomRow(
     }
 }
 
-private fun normalizeFloorCode(raw: String): String {
-    val trimmed = raw.trim()
+private fun normalizeFloorCode(raw: String?): String {
+    val trimmed = raw?.trim().orEmpty()
     return when {
         trimmed.equals("ground", ignoreCase = true) || trimmed.equals("g", ignoreCase = true) -> "0"
         else -> trimmed
     }
 }
 
-private fun roomMatches(facultyRoom: String, catalogRoom: String): Boolean {
+private fun roomMatches(facultyRoom: String?, catalogRoom: String): Boolean {
+    if (facultyRoom.isNullOrBlank()) return false
     val a = facultyRoom.trim().lowercase()
     val b = catalogRoom.trim().lowercase()
     if (a.isEmpty() || b.isEmpty()) return false

@@ -1,18 +1,22 @@
 package app.knockit.ui.components
 
+import android.provider.Settings
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.CubicBezierEasing
-import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.StartOffset
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -20,14 +24,17 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.BlurredEdgeTreatment
+import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
@@ -37,13 +44,14 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
-private const val SPLASH_WORD = "KNOCKIT"
+private const val SPLASH_WORD = "locopin"
+private const val LETTER_GAP_MS = 55L
 
 /**
- * Ultra-sleek ~900ms animated **`KNOCKIT`** splash overlay:
- * - Soft frosted glass halo ring pulses behind the wordmark
- * - Wordmark settles from subtle blur/scale/alpha with diagonal specular glint sweep
- * - Seamless crossfade + slight upward scale dissolve into the live home screen
+ * Compact, snappy launch moment modeled on CAMU-Plus:
+ * "locopin" resolves letter by letter (blur-to-sharp rise), catches a ~20° white specular glint,
+ * then scales down (`1f -> 0.62f`) and glides straight up into the top header wordmark slot
+ * as the background dissolves cleanly into the live home screen.
  */
 @Composable
 fun KnockitSplashOverlay(
@@ -51,149 +59,152 @@ fun KnockitSplashOverlay(
     onExitStart: () -> Unit = {},
 ) {
     val p = Knockit.colors
-    val reduceMotion = rememberReduceMotion()
-    val density = LocalDensity.current
-
-    val wordProgress = remember { Animatable(0f) }
-    val haloPulse = remember { Animatable(0f) }
-    val glint = remember { Animatable(-0.55f) }
+    val context = LocalContext.current
+    val animationScale = remember {
+        runCatching {
+            Settings.Global.getFloat(
+                context.contentResolver,
+                Settings.Global.ANIMATOR_DURATION_SCALE,
+                1f,
+            )
+        }.getOrDefault(1f).coerceIn(0f, 2f)
+    }
+    val reduceMotion = animationScale == 0f
+    val letters = remember { SPLASH_WORD.map { Animatable(0f) } }
+    val glint = remember { Animatable(-0.6f) }
     val exit = remember { Animatable(0f) }
+    val density = LocalDensity.current
+    val maxBlur = with(density) { 14.dp.toPx() }
+    val rise = with(density) { 12.dp.toPx() }
+    val screenHeight = with(density) { LocalConfiguration.current.screenHeightDp.dp.toPx() }
+    val bob = if (reduceMotion) {
+        0f
+    } else {
+        rememberInfiniteTransition(label = "splash-float")
+            .animateFloat(
+                initialValue = -2.5f,
+                targetValue = 2.5f,
+                animationSpec = infiniteRepeatable(
+                    tween((480 * animationScale.coerceAtLeast(0.5f)).toInt(), easing = LinearEasing),
+                    RepeatMode.Reverse,
+                    StartOffset(60),
+                ),
+                label = "splash-float-offset",
+            ).value
+    }
 
     LaunchedEffect(Unit) {
         if (reduceMotion) {
-            wordProgress.snapTo(1f)
+            letters.forEach { it.snapTo(1f) }
             onExitStart()
             withFrameNanos { }
-            exit.animateTo(1f, tween(160))
+            exit.animateTo(1f, tween(150))
             onFinished()
             return@LaunchedEffect
         }
 
+        delay((50 * animationScale).toLong())
         coroutineScope {
-            launch {
-                wordProgress.animateTo(
-                    targetValue = 1f,
-                    animationSpec = spring(dampingRatio = 0.80f, stiffness = 170f),
-                )
+            letters.forEachIndexed { i, a ->
+                launch {
+                    delay((i * LETTER_GAP_MS * animationScale).toLong())
+                    a.animateTo(
+                        targetValue = 1f,
+                        animationSpec = spring(
+                            dampingRatio = Spring.DampingRatioNoBouncy,
+                            stiffness = 180f,
+                        ),
+                    )
+                }
             }
             launch {
-                haloPulse.animateTo(
-                    targetValue = 1f,
-                    animationSpec = tween(durationMillis = 680, easing = FastOutSlowInEasing),
-                )
-            }
-            launch {
-                delay(180L)
+                delay((150 * animationScale).toLong())
                 glint.animateTo(
-                    targetValue = 1.55f,
-                    animationSpec = tween(durationMillis = 480, easing = CubicBezierEasing(0.45f, 0f, 0.2f, 1f)),
+                    targetValue = 1.6f,
+                    animationSpec = tween(
+                        durationMillis = (420 * animationScale).toInt().coerceAtLeast(120),
+                        easing = CubicBezierEasing(0.45f, 0f, 0.2f, 1f),
+                    ),
                 )
             }
         }
-        delay(80L)
+        delay((110 * animationScale).toLong())
         onExitStart()
         withFrameNanos { }
         exit.animateTo(
             targetValue = 1f,
-            animationSpec = tween(durationMillis = 320, easing = CubicBezierEasing(0.32f, 0f, 0.2f, 1f)),
+            animationSpec = tween(
+                durationMillis = (380 * animationScale).toInt().coerceAtLeast(120),
+                easing = CubicBezierEasing(0.3f, 0f, 0.2f, 1f),
+            ),
         )
         onFinished()
     }
 
-    val exitProgress = exit.value
-    val wordV = wordProgress.value
-    val haloV = haloPulse.value
-
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .graphicsLayer { alpha = (1f - exitProgress).coerceIn(0f, 1f) }
+            .graphicsLayer { alpha = (1f - exit.value).coerceIn(0f, 1f) }
             .background(p.canvas),
         contentAlignment = Alignment.Center,
     ) {
-        // Layered pulsing glass halo ring behind the wordmark
-        Canvas(
-            modifier = Modifier
-                .size(280.dp)
-                .graphicsLayer {
-                    val ringScale = 0.78f + 0.34f * haloV + 0.12f * exitProgress
-                    scaleX = ringScale
-                    scaleY = ringScale
-                    alpha = (1f - 0.18f * haloV) * (1f - exitProgress)
-                },
-        ) {
-            val glowColor = if (p.dark) p.good.copy(alpha = 0.20f) else p.sky.copy(alpha = 0.42f)
-            drawCircle(
-                brush = Brush.radialGradient(
-                    0f to glowColor,
-                    0.58f to glowColor.copy(alpha = glowColor.alpha * 0.28f),
-                    1f to Color.Transparent,
-                ),
-                radius = size.minDimension * 0.56f,
-            )
-            drawCircle(
-                brush = Brush.linearGradient(
-                    listOf(
-                        p.glassEdgeHi.copy(alpha = if (p.dark) 0.42f else 0.75f),
-                        p.glassEdgeLo.copy(alpha = 0.12f),
-                    ),
-                ),
-                radius = size.minDimension * 0.42f,
-                style = Stroke(width = 1.25.dp.toPx()),
-            )
-            drawCircle(
-                color = p.glassEdgeHi.copy(alpha = (if (p.dark) 0.16f else 0.35f) * (1f - haloV * 0.5f)),
-                radius = size.minDimension * (0.36f + 0.12f * haloV),
-                style = Stroke(width = 0.9.dp.toPx()),
-            )
-        }
-
-        // Crisp KNOCKIT wordmark settling with subtle blur → sharp + diagonal specular glint
-        val maxBlurDp = 12.dp
         Row(
-            horizontalArrangement = Arrangement.Center,
+            horizontalArrangement = Arrangement.spacedBy((-0.5).dp),
             verticalAlignment = Alignment.CenterVertically,
             modifier = Modifier
                 .graphicsLayer {
-                    val s = (0.90f + 0.10f * wordV) * (1f + 0.06f * exitProgress)
+                    val s = 1f - 0.38f * exit.value // settles at 0.62f -> matches Header wordmark (58 * 0.62 ≈ 36sp)
                     scaleX = s
                     scaleY = s
-                    translationY = with(density) { ((1f - wordV) * 14.dp.toPx()) - (exitProgress * 12.dp.toPx()) }
-                    alpha = wordV.coerceIn(0f, 1f)
+                    translationY = -screenHeight * 0.39f * exit.value + bob * density.density * (1f - exit.value)
+                    // Offscreen so the specular glint only illuminates the letters, not the backdrop.
                     compositingStrategy = CompositingStrategy.Offscreen
                 }
-                .optionalRenderBlur(maxBlurDp * (1f - wordV).coerceAtLeast(0f))
                 .drawWithContent {
                     drawContent()
                     val g = glint.value
-                    if (g > -0.5f && g < 1.5f) {
+                    if (g > -0.6f && g < 1.6f) {
                         val w = size.width
                         val h = size.height
                         val cx = w * g
-                        val band = w * 0.24f
+                        val band = w * 0.22f
                         drawRect(
                             brush = Brush.linearGradient(
                                 0f to Color.Transparent,
                                 0.5f to Color.White.copy(alpha = if (p.dark) 0.78f else 0.92f),
                                 1f to Color.Transparent,
-                                start = Offset(cx - band, h * 0.1f),
-                                end = Offset(cx + band, h * 0.9f),
+                                // Tilted ~20°, like light catching a polished edge.
+                                start = Offset(cx - band, h * 0.15f),
+                                end = Offset(cx + band, h * 0.85f - band * 0.35f),
                             ),
                             blendMode = BlendMode.SrcAtop,
                         )
                     }
                 },
         ) {
-            Text(
-                text = SPLASH_WORD,
-                style = Knockit.type.wordmark.copy(
-                    fontSize = 46.sp,
-                    lineHeight = 48.sp,
-                    letterSpacing = 0.06.em,
-                ),
-                color = p.ink,
-                maxLines = 1,
+            val letterStyle = Knockit.type.wordmark.copy(
+                fontSize = 58.sp,
+                lineHeight = 62.sp,
+                letterSpacing = (-0.025).em,
             )
+            SPLASH_WORD.forEachIndexed { i, ch ->
+                val a = letters[i]
+                Text(
+                    text = ch.toString(),
+                    style = letterStyle,
+                    color = p.ink,
+                    modifier = Modifier
+                        .graphicsLayer {
+                            val v = a.value
+                            alpha = v.coerceIn(0f, 1f)
+                            translationY = (1f - v) * rise
+                        }
+                        .blur(
+                            radius = with(density) { ((1f - a.value) * maxBlur).coerceAtLeast(0f).toDp() },
+                            edgeTreatment = BlurredEdgeTreatment.Unbounded,
+                        ),
+                )
+            }
         }
     }
 }

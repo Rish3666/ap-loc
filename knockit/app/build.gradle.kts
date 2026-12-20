@@ -1,9 +1,37 @@
+import java.util.Properties
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
     id("org.jetbrains.kotlin.plugin.compose")
     id("org.jetbrains.kotlin.plugin.serialization")
 }
+
+val keystoreProps = Properties().apply {
+    val file = rootProject.file("keystore.properties")
+    if (file.exists()) {
+        file.inputStream().use { load(it) }
+    }
+}
+
+val releaseStorePath: String? = keystoreProps.getProperty("storeFile")
+    ?.takeIf { it.isNotBlank() }
+    ?: System.getenv("KNOCKIT_KEYSTORE_PATH")?.takeIf { it.isNotBlank() }
+val releaseStorePassword: String? = keystoreProps.getProperty("storePassword")
+    ?.takeIf { it.isNotBlank() }
+    ?: System.getenv("KNOCKIT_KEYSTORE_PASSWORD")?.takeIf { it.isNotBlank() }
+val releaseKeyAlias: String? = keystoreProps.getProperty("keyAlias")
+    ?.takeIf { it.isNotBlank() }
+    ?: System.getenv("KNOCKIT_KEY_ALIAS")?.takeIf { it.isNotBlank() }
+val releaseKeyPassword: String? = keystoreProps.getProperty("keyPassword")
+    ?.takeIf { it.isNotBlank() }
+    ?: System.getenv("KNOCKIT_KEY_PASSWORD")?.takeIf { it.isNotBlank() }
+
+val hasReleaseSigning: Boolean = releaseStorePath != null &&
+    file(releaseStorePath).exists() &&
+    releaseStorePassword != null &&
+    releaseKeyAlias != null &&
+    releaseKeyPassword != null
 
 android {
     namespace = "app.knockit"
@@ -13,12 +41,23 @@ android {
         applicationId = "app.knockit"
         minSdk = 26
         targetSdk = 36
-        versionCode = 2
-        versionName = "0.0.2"
+        versionCode = 3
+        versionName = "0.0.3"
 
-        buildConfigField("String", "APP_NAME", "\"KNOCKIT\"")
+        buildConfigField("String", "APP_NAME", "\"locopin\"")
         buildConfigField("String", "GITHUB_REPO", "\"Rish3666/ap-loc\"")
         buildConfigField("String", "RELEASE_TAG_PREFIX", "\"knockit-v\"")
+    }
+
+    signingConfigs {
+        if (hasReleaseSigning) {
+            create("release") {
+                storeFile = file(releaseStorePath!!)
+                storePassword = releaseStorePassword
+                keyAlias = releaseKeyAlias
+                keyPassword = releaseKeyPassword
+            }
+        }
     }
 
     buildTypes {
@@ -29,8 +68,11 @@ android {
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro",
             )
-            // Debug-signing fallback so release APKs build locally and in CI for sideload testing.
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = if (hasReleaseSigning) {
+                signingConfigs.getByName("release")
+            } else {
+                signingConfigs.getByName("debug")
+            }
         }
     }
 

@@ -140,7 +140,7 @@ val LightPalette = KnockitPalette(
 )
 
 /**
- * Typography scale: tight display tracking, heavy KNOCKIT wordmark, crisp body copy,
+ * Typography scale: tight display tracking, heavy lowercase locopin wordmark, crisp body copy,
  * and tabular monospace telemetry for live confidence/timestamps/room codes.
  */
 @Immutable
@@ -148,9 +148,9 @@ data class KnockitType(
     val wordmark: TextStyle = TextStyle(
         fontFamily = FontFamily.SansSerif,
         fontWeight = FontWeight.Black,
-        fontSize = 44.sp,
-        lineHeight = 46.sp,
-        letterSpacing = 0.05.em,
+        fontSize = 36.sp,
+        lineHeight = 38.sp,
+        letterSpacing = (-0.025).em,
     ),
     val hero: TextStyle = TextStyle(
         fontFamily = FontFamily.SansSerif,

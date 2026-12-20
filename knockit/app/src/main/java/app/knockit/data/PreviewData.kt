@@ -22,6 +22,8 @@ object PreviewData {
                 isLive = true,
                 updatedAt = isoAgo(18),
                 sourceDevice = "Preview",
+                availability = "In Class",
+                note = "Moot court practice until 11:30 AM",
             ),
             FacultyLocation(
                 facultyId = "preview-2",
@@ -34,6 +36,8 @@ object PreviewData {
                 isLive = true,
                 updatedAt = isoAgo(42),
                 sourceDevice = "Preview",
+                availability = "Available",
+                note = "Open for quick questions after lecture",
             ),
             FacultyLocation(
                 facultyId = "preview-3",
@@ -46,6 +50,8 @@ object PreviewData {
                 isLive = true,
                 updatedAt = isoAgo(125),
                 sourceDevice = "Preview",
+                availability = "Available",
+                note = "Dissertation reviews at reading wing",
             ),
             FacultyLocation(
                 facultyId = "preview-4",
@@ -58,6 +64,8 @@ object PreviewData {
                 isLive = true,
                 updatedAt = isoAgo(210),
                 sourceDevice = "Preview",
+                availability = "In Class",
+                note = "Lab evaluation in progress",
             ),
             FacultyLocation(
                 facultyId = "preview-5",
@@ -70,6 +78,8 @@ object PreviewData {
                 isLive = true,
                 updatedAt = isoAgo(340),
                 sourceDevice = "Preview",
+                availability = "Busy",
+                note = "Mediation panel session",
             ),
             FacultyLocation(
                 facultyId = "preview-6",
@@ -82,6 +92,8 @@ object PreviewData {
                 isLive = true,
                 updatedAt = isoAgo(495),
                 sourceDevice = "Preview",
+                availability = "Available",
+                note = "Office hours until 2:00 PM",
             ),
             FacultyLocation(
                 facultyId = "preview-7",
@@ -94,6 +106,8 @@ object PreviewData {
                 isLive = true,
                 updatedAt = isoAgo(720),
                 sourceDevice = "Preview",
+                availability = "In Meeting",
+                note = "Exam schedule review",
             ),
             FacultyLocation(
                 facultyId = "preview-8",
@@ -106,6 +120,8 @@ object PreviewData {
                 isLive = true,
                 updatedAt = isoAgo(980),
                 sourceDevice = "Preview",
+                availability = "In Class",
+                note = "Guest seminar",
             ),
             FacultyLocation(
                 facultyId = "preview-9",
@@ -118,6 +134,8 @@ object PreviewData {
                 isLive = false,
                 updatedAt = isoAgo(3900),
                 sourceDevice = "Preview",
+                availability = "Away",
+                note = "Back tomorrow morning",
             ),
         )
     }

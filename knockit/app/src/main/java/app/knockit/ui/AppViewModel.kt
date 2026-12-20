@@ -31,7 +31,7 @@ import kotlinx.coroutines.launch
 import java.io.File
 
 /**
- * Pure immutable UI state for KNOCKIT.
+ * Pure immutable UI state for locopin.
  * All animations live exclusively in Composables — zero animation logic in the ViewModel.
  */
 data class KnockitUiState(
@@ -90,6 +90,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     private var tickerJob: Job? = null
     private var checkUpdateJob: Job? = null
     private var refreshJob: Job? = null
+    private var lastAutoCheckAttemptMs: Long = 0L
 
     init {
         observeRepository()
@@ -263,6 +264,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
 
     fun checkForUpdates(manual: Boolean = true) {
         if (checkUpdateJob?.isActive == true) return
+        lastAutoCheckAttemptMs = System.currentTimeMillis()
         if (manual) {
             _uiState.update {
                 it.copy(
@@ -273,10 +275,18 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
             }
         }
         checkUpdateJob = viewModelScope.launch {
-            val result = UpdateChecker.checkForUpdate(
+            var result = UpdateChecker.checkForUpdate(
                 currentVersion = BuildConfig.VERSION_NAME,
                 includePrereleases = true,
             )
+            // Retry once on cold-start transient network/DNS failure so launch update check is reliable.
+            if (!manual && result is UpdateCheckResult.Error) {
+                delay(STARTUP_UPDATE_RETRY_DELAY_MS)
+                result = UpdateChecker.checkForUpdate(
+                    currentVersion = BuildConfig.VERSION_NAME,
+                    includePrereleases = true,
+                )
+            }
             when (result) {
                 is UpdateCheckResult.UpdateAvailable -> {
                     val update = result.update
@@ -358,8 +368,10 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     /**
-     * Called on Activity `ON_RESUME` so returning from Android's "Install unknown apps"
-     * settings upgrades `NeedsInstallPermission` immediately to `ReadyToInstall`.
+     * Called on Activity `ON_RESUME`:
+     * 1. When returning from Android's "Install unknown apps" settings after granting permission,
+     *    upgrades `NeedsInstallPermission` -> `ReadyToInstall` and immediately launches the installer.
+     * 2. If the launch update check failed earlier (no `availableUpdate`), retries silently (30s throttle).
      */
     fun onResume() {
         val currentProgress = _uiState.value.installProgress
@@ -367,6 +379,13 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
             UpdateInstaller.canRequestPackageInstalls(appContext)
         ) {
             _uiState.update { it.copy(installProgress = InstallProgress.ReadyToInstall(currentProgress.file)) }
+            UpdateInstaller.installApk(appContext, currentProgress.file)
+        } else if (
+            _uiState.value.availableUpdate == null &&
+            !_uiState.value.isCheckingUpdate &&
+            System.currentTimeMillis() - lastAutoCheckAttemptMs >= RESUME_UPDATE_THROTTLE_MS
+        ) {
+            checkForUpdates(manual = false)
         }
     }
 
@@ -381,5 +400,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
 
     private companion object {
         const val TICK_INTERVAL_MS = 30_000L
+        const val STARTUP_UPDATE_RETRY_DELAY_MS = 2_000L
+        const val RESUME_UPDATE_THROTTLE_MS = 30_000L
     }
 }

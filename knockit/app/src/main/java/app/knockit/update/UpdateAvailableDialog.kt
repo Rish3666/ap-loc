@@ -59,7 +59,7 @@ import java.util.Locale
 
 /**
  * Sleek frosted liquid-glass update sheet matching CAMU-Plus's download/verify/install UX
- * with KNOCKIT branding, tabular monospace progress readouts, and GitHub redirect fallback.
+ * with locopin branding, tabular monospace progress readouts, and GitHub redirect fallback.
  */
 @Composable
 fun UpdateAvailableDialog(
@@ -120,7 +120,7 @@ fun UpdateAvailableDialog(
                 }
                 Spacer(Modifier.height(2.dp))
                 Text(
-                    text = "KNOCKIT v${update.version}",
+                    text = "locopin v${update.version}",
                     style = Knockit.type.title,
                     color = p.ink,
                 )
@@ -204,7 +204,7 @@ fun UpdateAvailableDialog(
 
                 is InstallProgress.NeedsInstallPermission -> {
                     Text(
-                        text = "Allow KNOCKIT to install updates from this source to continue.",
+                        text = "Allow locopin to install updates from this source to continue.",
                         style = Knockit.type.caption,
                         color = p.warn,
                         textAlign = TextAlign.Center,
@@ -355,7 +355,7 @@ private fun UpdateEmblem() {
                     colors = listOf(Color(0xFF5475E8), Color(0xFF4CC9A6)),
                 ),
             )
-            .semantics { contentDescription = "KNOCKIT update" },
+            .semantics { contentDescription = "locopin update" },
         contentAlignment = Alignment.Center,
     ) {
         Canvas(Modifier.size(30.dp)) {
