@@ -7,6 +7,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:wifi_scan/wifi_scan.dart';
 
 import '../models/models.dart';
+import 'room_localizer.dart';
 import 'services.dart';
 import 'supabase_config.dart';
 
@@ -140,6 +141,7 @@ class SupabaseProfessorRepository implements ProfessorRepository {
     required this._client,
     required this._store,
     DateTime Function()? clock,
+    this._localizer,
   }) : _clock = clock ?? DateTime.now;
 
   final SupabaseClient _client;
@@ -147,6 +149,8 @@ class SupabaseProfessorRepository implements ProfessorRepository {
   final DateTime Function() _clock;
   final LocationDebouncer _debouncer = LocationDebouncer();
 
+  RoomLocalizer? _localizer;
+  bool _localizerLoadAttempted = false;
   Timer? _scanTimer;
   bool _scanning = false;
   LocatedRoom? _lastLocated;
@@ -291,27 +295,11 @@ class SupabaseProfessorRepository implements ProfessorRepository {
           )
           .toList(growable: false);
 
-      final response = await _client.rpc(
-        KnockSupabaseConfig.rpcLocateRoom,
-        params: <String, dynamic>{'p_scans': rpcPayload},
-      );
+      final predicted =
+          await _predictViaRpc(rpcPayload) ??
+          await _predictOffline(scanAps, now.millisecondsSinceEpoch);
+      if (predicted == null) return;
 
-      if (response is! List || response.isEmpty) return;
-      final row = response.first;
-      if (row is! Map) return;
-
-      final building = (row['building'] as String? ?? '').trim();
-      final floor = (row['floor'] as String? ?? '').trim();
-      final room = (row['room'] as String? ?? '').trim();
-      final confidence = (row['confidence'] as num?)?.toDouble() ?? 0.0;
-      if (building.isEmpty || floor.isEmpty || room.isEmpty) return;
-
-      final predicted = LocatedRoom(
-        building: building,
-        floor: floor,
-        room: room,
-        confidence: confidence.clamp(0.0, 1.0),
-      );
       final toSend = _debouncer.ingest(predicted, now);
       if (toSend != null) {
         _lastLocated = toSend;
@@ -323,6 +311,69 @@ class SupabaseProfessorRepository implements ProfessorRepository {
     } finally {
       _scanning = false;
     }
+  }
+
+  Future<LocatedRoom?> _predictViaRpc(
+    List<Map<String, dynamic>> rpcPayload,
+  ) async {
+    try {
+      final response = await _client
+          .rpc(
+            KnockSupabaseConfig.rpcLocateRoom,
+            params: <String, dynamic>{'p_scans': rpcPayload},
+          )
+          .timeout(const Duration(seconds: 10));
+
+      if (response is! List || response.isEmpty) return null;
+      final row = response.first;
+      if (row is! Map) return null;
+
+      final building = (row['building'] as String? ?? '').trim();
+      final floor = (row['floor'] as String? ?? '').trim();
+      final room = (row['room'] as String? ?? '').trim();
+      final confidence = (row['confidence'] as num?)?.toDouble() ?? 0.0;
+      if (building.isEmpty || floor.isEmpty || room.isEmpty) return null;
+
+      return LocatedRoom(
+        building: building,
+        floor: floor,
+        room: room,
+        confidence: confidence.clamp(0.0, 1.0),
+      );
+    } catch (_) {
+      return null;
+    }
+  }
+
+  Future<LocatedRoom?> _predictOffline(
+    List<ScannedAp> scanAps,
+    int timestampMs,
+  ) async {
+    var localizer = _localizer;
+    if (localizer == null && !_localizerLoadAttempted) {
+      _localizerLoadAttempted = true;
+      try {
+        localizer = await RoomLocalizer.loadAsset();
+        _localizer = localizer;
+      } catch (_) {
+        return null;
+      }
+    }
+    if (localizer == null) return null;
+
+    final result = localizer.predictScannedAps(
+      scanAps,
+      timestampMs: timestampMs,
+    );
+    final match = result.topMatch;
+    if (!result.hasMatch || match == null) return null;
+
+    return LocatedRoom(
+      building: match.building,
+      floor: match.floor,
+      room: match.room,
+      confidence: match.score.clamp(0.0, 1.0),
+    );
   }
 
   void dispose() {
