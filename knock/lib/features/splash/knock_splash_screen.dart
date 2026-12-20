@@ -128,6 +128,7 @@ class _SplashDoorState extends State<SplashDoor>
           child: widget.destination,
         ),
         GestureDetector(
+          key: const Key('knock_splash_overlay'),
           behavior: HitTestBehavior.opaque,
           onTap: _skipNow,
           child: AnimatedOpacity(

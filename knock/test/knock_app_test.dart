@@ -1,10 +1,10 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
 import 'package:knock/core/core.dart';
 import 'package:knock/features/home/home.dart';
 import 'package:knock/features/settings/pause_sheet.dart';
 import 'package:knock/features/splash/splash.dart';
 import 'package:knock/professor_app.dart';
-import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
 class _FakeBatteryService implements BatteryService {
@@ -123,10 +123,8 @@ void main() {
         );
         await tester.pumpAndSettle();
 
-        await tester.drag(
-          find.byType(SingleChildScrollView).first,
-          const Offset(0, -1000),
-        );
+        final scrollable = find.byType(SingleChildScrollView).first;
+        await tester.drag(scrollable, const Offset(0, -1000));
         await tester.pumpAndSettle();
 
         final noteRect = tester.getRect(find.byType(TextField).first);
@@ -137,6 +135,8 @@ void main() {
   });
 
   group('SplashDoor opening animation', () {
+    const overlayKey = Key('knock_splash_overlay');
+
     testWidgets('shows on cold start even with a saved profile', (tester) async {
       final store = PreferencesStore.inMemory();
       await store.setProfile(
@@ -158,7 +158,12 @@ void main() {
       );
       await tester.pump();
       expect(find.byType(SplashDoor), findsOneWidget);
-      expect(find.byType(IgnorePointer), findsWidgets);
+      expect(find.byKey(overlayKey), findsOneWidget);
+
+      // Drain the animation cleanly before ending the test.
+      await tester.pump(const Duration(milliseconds: 2900));
+      await tester.pumpAndSettle();
+      expect(find.byKey(overlayKey), findsNothing);
     });
 
     testWidgets('completes, removes overlay, and makes destination interactive',
@@ -171,10 +176,12 @@ void main() {
         ),
       );
       await tester.pump();
-      await tester.pump(const Duration(milliseconds: 3000));
+      expect(find.byKey(overlayKey), findsOneWidget);
+
+      await tester.pump(const Duration(milliseconds: 2900));
       await tester.pumpAndSettle();
       expect(find.text('Ready'), findsOneWidget);
-      expect(find.byType(CustomPaint), findsNothing);
+      expect(find.byKey(overlayKey), findsNothing);
     });
 
     testWidgets('tapping skips immediately with short fade', (tester) async {
@@ -186,9 +193,11 @@ void main() {
         ),
       );
       await tester.pump();
-      await tester.tap(find.byType(GestureDetector).first);
-      await tester.pump(const Duration(milliseconds: 250));
+      await tester.tap(find.byKey(overlayKey));
+      await tester.pump(const Duration(milliseconds: 200));
+      await tester.pumpAndSettle();
       expect(find.text('Skipped'), findsOneWidget);
+      expect(find.byKey(overlayKey), findsNothing);
     });
 
     testWidgets('reduce motion shows static version then fades to destination',
@@ -204,13 +213,13 @@ void main() {
         ),
       );
       await tester.pump();
-      // Still visible during 300ms fade-in + 700ms hold!
       await tester.pump(const Duration(milliseconds: 500));
-      expect(find.byType(CustomPaint), findsWidgets);
-      // Gone after 1250ms total.
+      expect(find.byKey(overlayKey), findsOneWidget);
+
       await tester.pump(const Duration(milliseconds: 900));
       await tester.pumpAndSettle();
       expect(find.text('Reduced'), findsOneWidget);
+      expect(find.byKey(overlayKey), findsNothing);
     });
   });
 }
