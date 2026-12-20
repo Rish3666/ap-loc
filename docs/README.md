@@ -25,15 +25,16 @@ flowchart LR
     M["Campus Mapper (mobile/)\nFlutter · v0.0.5\nSurvey & CSV Logger"] -->|INSERT scans| SS["public.survey_scans\n(Supabase Postgres 17)"]
     SS -->|live SQL view| AP["public.access_points"]
     SS -->|scripts/export_model.py| RM["room_model.json\n(18.1 KiB, powed_e)"]
-    RM -.->|offline or RPC| K["KNOCK (knock/)\nFlutter · knock-v0.0.5\nProfessor App"]
+    RM -.->|offline fallback| K["locopin(prof.) (knock/)\nFlutter · knock-v0.0.5\nProfessor App"]
+    K -->|locate_room RPC| SS
     K -->|authenticated UPSERT| FL["public.faculty_locations\n(RLS + Realtime)"]
-    FL -->|Phoenix WebSocket\npostgres_changes| KI["KNOCKIT (knockit/)\nKotlin + Compose · v0.0.2\nStudent App"]
+    FL -->|Phoenix WebSocket\npostgres_changes| KI["locopin(stu.) (knockit/)\nKotlin + Compose · v0.0.3\nStudent App"]
 ```
 
 | App | Directory | Stack | Release Tag | Latest Release | Role |
 | --- | --- | --- | --- | --- | --- |
 | **Campus Mapper** | `mobile/` | Flutter (Dart) | `v0.0.x` | `v0.0.5` | Field Wi-Fi survey logger → `survey_scans` (plus direct `access_points` lookup) |
-| **KNOCK** | `knock/` | Flutter (Dart) | `knock-v*` | `knock-v0.0.5` | Professor app (Auth, sharing toggle, pause, availability, note, room tracking) |
-| **KNOCKIT** | `knockit/` | Kotlin + Jetpack Compose + Haze | `knockit-v*` | `knockit-v0.0.2` | Student app (liquid-glass UI, live Realtime feed, floor explorer, auto-updater) |
+| **locopin(prof.)** | `knock/` | Flutter (Dart) | `knock-v*` | `knock-v0.0.5` | Professor app (Auth, sharing toggle, pause, availability, note, room tracking via RPC + offline fallback) |
+| **locopin(stu.)** | `knockit/` | Kotlin + Jetpack Compose + Haze | `knockit-v*` | `knockit-v0.0.3` | Student app (liquid-glass UI, live Realtime feed, floor explorer, auto-updater) |
 
-> **Current repo state (2026-12-20):** Local `main` is at `6ffcc7f` (`knockit-v0.0.2`), **6 commits behind `origin/main` (`9ac105a`, `knock-v0.0.5`)**, with **5 uncommitted edits** in `knockit/` queued for `knockit-v0.0.3`. See [KNOCKIT_PLAN.md](./KNOCKIT_PLAN.md) for the exact next steps.
+> **Current repo state (2026-12-20):** Local `main` is synced with `origin/main` (`c3546e7`), working tree clean apart from untracked `.agents/`. `knockit-v0.0.3`, the `locate_room` RPC, and the offline `RoomLocalizer` fallback are shipped. Remaining items in [KNOCKIT_PLAN.md](./KNOCKIT_PLAN.md) need physical Android phones / a confirmed DB data-quality write.

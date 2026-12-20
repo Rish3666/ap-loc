@@ -5,8 +5,8 @@ All three apps share repository `Rish3666/ap-loc` using **isolated tag namespace
 | App | Tag Pattern | APK Asset Pattern | Release Workflow |
 | --- | --- | --- | --- |
 | **Campus Mapper** (`mobile/`) | `v0.0.x` | `campus-mapper-X.Y.Z.apk` | `.github/workflows/android-release.yml` |
-| **KNOCK** (`knock/`) | `knock-v*` | `knock-vX.Y.Z.apk` | (see `knock/README.md`) |
-| **KNOCKIT** (`knockit/`) | `knockit-v*` | `knockit-vX.Y.Z.apk` | `.github/workflows/knockit-release.yml` |
+| **locopin(prof.)** (`knock/`) | `knock-v*` | `locopin(prof.)-vX.Y.Z.apk` (`knock-*.apk` legacy) | `.github/workflows/knock-release.yml` |
+| **locopin(stu.)** (`knockit/`) | `knockit-v*` | `knockit-vX.Y.Z.apk` | `.github/workflows/knockit-release.yml` |
 
 ---
 
@@ -55,6 +55,8 @@ Using **one permanent keystore** across both local and CI builds prevents this p
 ---
 
 ## 2. Publishing a New `KNOCKIT` Release
+
+> **Status (2026-12-20):** Permanent keystore, `knockit/keystore.properties`, the 4 GitHub Actions secrets, `signingConfigs.create("release")`, and the no-clobber workflow are configured, and `knockit-v0.0.3` is published as a pre-release.
 
 1. Bump `versionCode` (strictly increasing integer) and `versionName` in `knockit/app/build.gradle.kts`.
 2. Build & test locally (requires JDK 17 + Android SDK 36/37):

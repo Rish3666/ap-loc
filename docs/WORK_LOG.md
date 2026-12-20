@@ -70,12 +70,19 @@ Fetched on **2026-12-20** (6 new commits after `6ffcc7f`, up to `9ac105a`):
 
 ---
 
-## 6. Uncommitted Local Changes Currently on Disk (Queued for `knockit-v0.0.3`)
+## 6. `knockit-v0.0.3`, Signing, Schema Alignment & Integration (Landed)
 
-5 modified files (`+48 / -14`) sitting cleanly in working tree after quota pause at `2026-12-20 05:31 IST`:
-- `knockit/app/build.gradle.kts` — bumped to `versionCode = 3`, `versionName = "0.0.3"`.
-- `knockit/app/src/main/java/app/knockit/ui/KnockitRoot.kt` — gated `UpdateAvailableDialog`, `modalOpen` recession, and `BackHandler` on `splashDone && state.showUpdateDialog` so splash no longer covers the launch prompt.
-- `knockit/app/src/main/java/app/knockit/ui/AppViewModel.kt` — added 1 automatic retry after `2s` on cold-start update check error + auto-launch `installApk` in `onResume()` after permission grant + silent retry (30s throttle) when `availableUpdate == null`.
-- `knockit/app/src/main/java/app/knockit/update/UpdateChecker.kt` — added `?per_page=100` to releases API URL and raised read/call timeouts from `10s` → `15s` with explicit redirects.
-- `knockit/app/src/main/java/app/knockit/update/UpdateInstaller.kt` — explicit redirects + `Uri.fromParts("package", ...)` + unscoped `ACTION_MANAGE_UNKNOWN_APP_SOURCES` fallback for OEM ROMs.
-- **Not yet done:** Permanent release keystore (`~/.config/knockit/knockit-release.jks`), `knockit/keystore.properties`, GitHub Actions signing secrets, `signingConfigs.create("release")` in `build.gradle.kts`, and CI signing/no-clobber update in `.github/workflows/knockit-release.yml`.
+- **`a39fc22` (`knockit-v0.0.3`, pre-release `locopin v0.0.3`):** Rebranded launcher/UI to **`locopin(stu.)`** / `locopin`, added glide-up splash, permanent release keystore (local `~/.config/knockit/knockit-release.jks` + 4 GitHub Actions secrets + `signingConfigs.create("release")`), CI keystore decode/cleanup and no-clobber upload, nullable `faculty_locations` schema (`building`/`floor`/`room`, `availability`, `note`) + UI hidden/offline states + JUnit coverage, and the 5 queued updater fixes.
+- **`3f3f7e1`:** Added `docs/WORK_LOG.md`, `docs/DATABASE_AND_MODEL.md`, `docs/KNOCKIT_PLAN.md`, and `docs/RELEASE_AND_SIGNING.md`.
+- **`84c8cfb`:** Added and deployed [migration `20261220000005_locate_room_rpc.sql`](../supabase/migrations/20261220000005_locate_room_rpc.sql) — reconciles `faculty_locations` with production (nullable columns, `availability`, `note`, owner-scoped RLS) and defines `public.locate_room(p_scans jsonb)` implementing `Cent-Med Cosine powed_e`.
+- **`d89558b`:** Added offline `Cent-Med Cosine powed_e` `RoomLocalizer` fallback to `KNOCK` (`knock/assets/room_model.json`, `knock/lib/core/services/room_localizer.dart`) used when the `locate_room` RPC is unreachable.
+- **`c3546e7`:** Rebranded `KNOCK` launcher/APK naming to **`locopin(prof.)`** / `locopin(prof.)-vX.Y.Z.apk` (preserving `knock-v*` tags and legacy asset matching).
+
+## 7. P2 Polish & Docs Reconciliation
+
+- Root `README.md` updated to the three-app architecture and current releases; removed the retired `web/` placeholder.
+- `supabase/README.md` updated with migrations 4–5, `faculty_locations`, and `locate_room`.
+- `docs/README.md`, `docs/DATABASE_AND_MODEL.md`, `docs/KNOCKIT_PLAN.md`, and `docs/RELEASE_AND_SIGNING.md` updated to match shipped state.
+- Cleared deprecation warnings: `Motion.kt` uses `VibrationAttributes.USAGE_TOUCH` on API 33+ (legacy `HAPTIC_FEEDBACK_ENABLED` read only on API <33); workflows upgraded to Node 24 action majors (`checkout@v7`, `setup-java@v6`, `setup-gradle@v6` with `cache-cleanup: on-success`, `upload-artifact@v7`).
+- **iPhone student story decision:** keep `locopin(stu.)` Android-only for now; if iOS is needed later, ship a lightweight read-only PWA against `public.faculty_locations` rather than native SwiftUI.
+- **Still pending (needs hardware/confirmation):** P1 item 6 (two-phone live loop test) and P1 item 7 (re-scan weak rooms + normalize stored room labels with explicit DB-write confirmation).

@@ -1,6 +1,7 @@
 package app.knockit.ui.components
 
 import android.content.Context
+import android.os.VibrationAttributes
 import android.os.VibrationEffect
 import android.os.Vibrator
 import android.os.VibratorManager
@@ -251,13 +252,24 @@ class KnockitHaptics(
     private val feedback: HapticFeedback,
     private val vibrator: Vibrator?,
 ) {
+    private fun vibrate(effect: VibrationEffect): Boolean = runCatching {
+        val device = vibrator?.takeIf { it.hasVibrator() } ?: return@runCatching false
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            device.vibrate(
+                effect,
+                VibrationAttributes.createForUsage(VibrationAttributes.USAGE_TOUCH),
+            )
+        } else {
+            device.vibrate(effect)
+        }
+        true
+    }.getOrDefault(false)
+
     private fun pulse(durationMs: Long, amplitude: Int) {
         if (!enabled) return
-        val played = runCatching {
-            val device = vibrator?.takeIf { it.hasVibrator() } ?: return@runCatching false
-            device.vibrate(VibrationEffect.createOneShot(durationMs, amplitude.coerceIn(1, 255)))
-            true
-        }.getOrDefault(false)
+        val played = vibrate(
+            VibrationEffect.createOneShot(durationMs, amplitude.coerceIn(1, 255)),
+        )
         if (!played) {
             runCatching { feedback.performHapticFeedback(HapticFeedbackType.TextHandleMove) }
         }
@@ -275,17 +287,13 @@ class KnockitHaptics(
     /** Double-pulse confirmation for pinning, update ready, etc. */
     fun confirm() {
         if (!enabled) return
-        val played = runCatching {
-            val device = vibrator?.takeIf { it.hasVibrator() } ?: return@runCatching false
-            device.vibrate(
-                VibrationEffect.createWaveform(
-                    longArrayOf(0, 20, 32, 30),
-                    intArrayOf(0, 165, 0, 220),
-                    -1,
-                )
+        val played = vibrate(
+            VibrationEffect.createWaveform(
+                longArrayOf(0, 20, 32, 30),
+                intArrayOf(0, 165, 0, 220),
+                -1,
             )
-            true
-        }.getOrDefault(false)
+        )
         if (!played) {
             runCatching { feedback.performHapticFeedback(HapticFeedbackType.LongPress) }
         }
@@ -311,9 +319,19 @@ fun rememberKnockitHaptics(): KnockitHaptics {
         }.getOrNull()
     }
     val systemEnabled = remember(context) {
-        runCatching {
-            Settings.System.getInt(context.contentResolver, Settings.System.HAPTIC_FEEDBACK_ENABLED, 1) != 0
-        }.getOrDefault(true)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            // API 33+ applies system haptic preferences automatically to USAGE_TOUCH.
+            true
+        } else {
+            runCatching {
+                @Suppress("DEPRECATION")
+                Settings.System.getInt(
+                    context.contentResolver,
+                    Settings.System.HAPTIC_FEEDBACK_ENABLED,
+                    1,
+                ) != 0
+            }.getOrDefault(true)
+        }
     }
     return remember(feedback, enabled, vibrator, systemEnabled) {
         KnockitHaptics(enabled && systemEnabled, feedback, vibrator)
