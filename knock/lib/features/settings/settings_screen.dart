@@ -45,11 +45,10 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen>
   }
 
   Future<void> _pickAutoOffTime(int currentHour, int currentMinute) async {
-    final picked = await showSimpleTimeSheet(
-      context,
-      title: 'Auto-off time',
+    final picked = await showTimePicker(
+      context: context,
       initialTime: TimeOfDay(hour: currentHour, minute: currentMinute),
-      confirmLabel: 'Save',
+      initialEntryMode: TimePickerEntryMode.input,
     );
     if (picked == null || !mounted) return;
     await ref

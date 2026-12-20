@@ -1,3 +1,4 @@
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -32,10 +33,9 @@ Duration durationUntilTomorrow(DateTime now) {
   );
 }
 
-/// Clamps custom pause duration to `5 min .. 12 hours` in 5-minute steps.
+/// Clamps custom pause duration to `1 min .. 12 hours (720 min)` with 1-min precision.
 Duration clampCustomPauseDuration(int totalMinutes) {
-  final stepped = (totalMinutes / 5).round() * 5;
-  final clamped = stepped.clamp(5, 12 * 60);
+  final clamped = totalMinutes.clamp(1, 12 * 60);
   return Duration(minutes: clamped);
 }
 
@@ -57,12 +57,48 @@ class _PauseSheetBody extends ConsumerStatefulWidget {
 }
 
 class _PauseSheetBodyState extends ConsumerState<_PauseSheetBody> {
+  static const int _minMinutes = 1;
+  static const int _maxMinutes = 12 * 60;
+
+  late final TextEditingController _minutesController;
   bool _showCustom = false;
   _CustomPauseMode _customMode = _CustomPauseMode.duration;
-  int _customMinutes = 45;
+  int _customMinutes = 30;
   TimeOfDay? _pickedTime;
   bool _busy = false;
   String? _errorMessage;
+
+  @override
+  void initState() {
+    super.initState();
+    _minutesController = TextEditingController(text: '$_customMinutes');
+  }
+
+  @override
+  void dispose() {
+    _minutesController.dispose();
+    super.dispose();
+  }
+
+  void _setMinutes(int value) {
+    final clamped = value.clamp(_minMinutes, _maxMinutes);
+    setState(() {
+      _customMinutes = clamped;
+      final text = '$clamped';
+      _minutesController.value = TextEditingValue(
+        text: text,
+        selection: TextSelection.collapsed(offset: text.length),
+      );
+    });
+  }
+
+  void _onMinutesChanged(String raw) {
+    final parsed = int.tryParse(raw.trim());
+    if (parsed == null) return;
+    setState(() {
+      _customMinutes = parsed.clamp(_minMinutes, _maxMinutes);
+    });
+  }
 
   Future<void> _applyPause(Duration duration) async {
     if (_busy) return;
@@ -105,11 +141,10 @@ class _PauseSheetBodyState extends ConsumerState<_PauseSheetBody> {
   Future<void> _pickUntilTime(DateTime now) async {
     final initial = _pickedTime ??
         TimeOfDay.fromDateTime(now.add(const Duration(minutes: 60)));
-    final selected = await showSimpleTimeSheet(
-      context,
-      title: 'Pause until',
+    final selected = await showTimePicker(
+      context: context,
       initialTime: initial,
-      confirmLabel: 'Done',
+      initialEntryMode: TimePickerEntryMode.input,
     );
     if (selected == null || !mounted) return;
     setState(() => _pickedTime = selected);
@@ -124,6 +159,7 @@ class _PauseSheetBodyState extends ConsumerState<_PauseSheetBody> {
     final morningLabel = now.hour < 8 ? 'Until 8:00 AM' : 'Until tomorrow';
     final morningSubtitle =
         now.hour < 8 ? 'Resumes today at 8:00 AM' : 'Resumes tomorrow at 8:00 AM';
+    final resume15 = now.add(const Duration(minutes: 15));
     final resume30 = now.add(const Duration(minutes: 30));
     final resume60 = now.add(const Duration(hours: 1));
 
@@ -175,26 +211,42 @@ class _PauseSheetBodyState extends ConsumerState<_PauseSheetBody> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  _DurationStepperRow(
-                    label: 'Hours',
-                    valueText: '${_customMinutes ~/ 60}h',
-                    onMinus: _customMinutes >= 65
-                        ? () => setState(() => _customMinutes -= 60)
-                        : null,
-                    onPlus: _customMinutes + 60 <= 12 * 60
-                        ? () => setState(() => _customMinutes += 60)
-                        : null,
-                  ),
+                  Text('Minutes (1–720)', style: BwType.captionStrong(p.fgMuted)),
                   const SizedBox(height: BwSpace.s),
-                  _DurationStepperRow(
-                    label: 'Minutes',
-                    valueText: '${_customMinutes % 60}m',
-                    onMinus: _customMinutes > 5
-                        ? () => setState(() => _customMinutes -= 5)
-                        : null,
-                    onPlus: _customMinutes + 5 <= 12 * 60
-                        ? () => setState(() => _customMinutes += 5)
-                        : null,
+                  Row(
+                    children: [
+                      _DeltaPill(
+                        label: '-5',
+                        onTap: _customMinutes > _minMinutes
+                            ? () => _setMinutes(_customMinutes - 5)
+                            : null,
+                      ),
+                      const SizedBox(width: BwSpace.s),
+                      Expanded(
+                        child: TextField(
+                          controller: _minutesController,
+                          autofocus: true,
+                          keyboardType: TextInputType.number,
+                          textAlign: TextAlign.center,
+                          style: BwType.title(p.fg),
+                          inputFormatters: <TextInputFormatter>[
+                            FilteringTextInputFormatter.digitsOnly,
+                          ],
+                          onChanged: _onMinutesChanged,
+                          decoration: const InputDecoration(
+                            hintText: '30',
+                            suffixText: 'min',
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: BwSpace.s),
+                      _DeltaPill(
+                        label: '+5',
+                        onTap: _customMinutes < _maxMinutes
+                            ? () => _setMinutes(_customMinutes + 5)
+                            : null,
+                      ),
+                    ],
                   ),
                 ],
               ),
@@ -204,7 +256,7 @@ class _PauseSheetBodyState extends ConsumerState<_PauseSheetBody> {
               title: 'Resume time',
               subtitle: timeResult.isTomorrow
                   ? 'Time passed today — pauses until tomorrow'
-                  : 'Pauses until later today',
+                  : 'Tap to type any time',
               trailing: Text(
                 formatTimeOfDay(untilPicked.hour, untilPicked.minute),
                 style: BwType.monoMeta(p.fg),
@@ -260,6 +312,13 @@ class _PauseSheetBodyState extends ConsumerState<_PauseSheetBody> {
           const SizedBox(height: BwSpace.s),
         ],
         BwRow(
+          title: '15 min',
+          subtitle: 'Until ${formatTimeOfDay(resume15.hour, resume15.minute)}',
+          trailing: Text('Pause', style: BwType.bodyStrong(p.fgSecondary)),
+          onTap: _busy ? null : () => _applyPause(const Duration(minutes: 15)),
+        ),
+        const SizedBox(height: BwSpace.s),
+        BwRow(
           title: '30 min',
           subtitle: 'Until ${formatTimeOfDay(resume30.hour, resume30.minute)}',
           trailing: Text('Pause', style: BwType.bodyStrong(p.fgSecondary)),
@@ -282,7 +341,7 @@ class _PauseSheetBodyState extends ConsumerState<_PauseSheetBody> {
         const SizedBox(height: BwSpace.s),
         BwRow(
           title: 'Custom',
-          subtitle: 'Pick a duration or specific time',
+          subtitle: 'Type minutes or pick a time',
           trailing: Icon(Icons.chevron_right_rounded, color: p.fgMuted),
           onTap: _busy ? null : () => setState(() => _showCustom = true),
         ),
@@ -291,58 +350,9 @@ class _PauseSheetBodyState extends ConsumerState<_PauseSheetBody> {
   }
 }
 
-class _DurationStepperRow extends StatelessWidget {
-  const _DurationStepperRow({
-    required this.label,
-    required this.valueText,
-    required this.onMinus,
-    required this.onPlus,
-  });
+class _DeltaPill extends StatelessWidget {
+  const _DeltaPill({required this.label, required this.onTap});
 
-  final String label;
-  final String valueText;
-  final VoidCallback? onMinus;
-  final VoidCallback? onPlus;
-
-  @override
-  Widget build(BuildContext context) {
-    final p = context.bw;
-    return Row(
-      children: [
-        Expanded(child: Text(label, style: BwType.bodyStrong(p.fg))),
-        _StepperCircle(
-          icon: Icons.remove_rounded,
-          label: 'Decrease $label',
-          onTap: onMinus,
-        ),
-        const SizedBox(width: BwSpace.s),
-        SizedBox(
-          width: 48,
-          child: Text(
-            valueText,
-            textAlign: TextAlign.center,
-            style: BwType.monoMeta(p.fg),
-          ),
-        ),
-        const SizedBox(width: BwSpace.s),
-        _StepperCircle(
-          icon: Icons.add_rounded,
-          label: 'Increase $label',
-          onTap: onPlus,
-        ),
-      ],
-    );
-  }
-}
-
-class _StepperCircle extends StatelessWidget {
-  const _StepperCircle({
-    required this.icon,
-    required this.label,
-    required this.onTap,
-  });
-
-  final IconData icon;
   final String label;
   final VoidCallback? onTap;
 
@@ -353,22 +363,25 @@ class _StepperCircle extends StatelessWidget {
     return Semantics(
       button: true,
       enabled: enabled,
-      label: label,
+      label: '$label minutes',
       child: Opacity(
         opacity: enabled ? 1.0 : BwMotion.disabledOpacity,
         child: GestureDetector(
           behavior: HitTestBehavior.opaque,
           onTap: onTap,
           child: Container(
-            width: 48,
-            height: 48,
+            constraints: const BoxConstraints(
+              minWidth: 52,
+              minHeight: BwSpace.touchMin,
+            ),
             alignment: Alignment.center,
+            padding: const EdgeInsets.symmetric(horizontal: BwSpace.s),
             decoration: BoxDecoration(
               color: p.selectedPillFill,
-              shape: BoxShape.circle,
+              borderRadius: BwRadius.pillBorder,
               border: Border.all(color: p.glassBorder, width: BwBorder.width),
             ),
-            child: Icon(icon, size: 20, color: p.fg),
+            child: Text(label, style: BwType.bodyStrong(p.fg)),
           ),
         ),
       ),

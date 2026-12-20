@@ -38,6 +38,14 @@ void main() {
       expect(res.endTime, DateTime(2026, 12, 21, 14, 15));
     });
 
+    test('clampCustomPauseDuration allows 1-minute precision from 1m to 12h', () {
+      expect(clampCustomPauseDuration(0), const Duration(minutes: 1));
+      expect(clampCustomPauseDuration(1), const Duration(minutes: 1));
+      expect(clampCustomPauseDuration(17), const Duration(minutes: 17));
+      expect(clampCustomPauseDuration(720), const Duration(hours: 12));
+      expect(clampCustomPauseDuration(900), const Duration(hours: 12));
+    });
+
     test('resume clears pause timestamp and restores sharing', () async {
       final now = DateTime(2026, 12, 20, 10, 0);
       final store = PreferencesStore.inMemory();
