@@ -396,6 +396,38 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen>
                     ),
                     const SizedBox(height: BwSpace.s),
                     BwRow(
+                      title: 'Preview update sheet',
+                      subtitle: 'Test the Update available UI',
+                      trailing: Icon(
+                        Icons.download_rounded,
+                        color: p.fgMuted,
+                      ),
+                      onTap: () => showUpdateSheet(
+                        context,
+                        ref,
+                        release: UpdateRelease(
+                          tagName: 'knock-v0.0.4',
+                          version: '0.0.4',
+                          name: 'KNOCK v0.0.4',
+                          notes:
+                              'Test preview of the in-app update sheet.\n\n'
+                              '• Strict Supabase Auth gate\n'
+                              '• Signed-in email auto-filled in Profile\n'
+                              '• Clean 2-mode Pause sheet (Duration & Custom time)',
+                          htmlUrl: UpdateConfig.releasesWebUrl,
+                          apkUrl:
+                              'https://github.com/Rish3666/ap-loc/releases/download/knock-v0.0.4/knock-0.0.4.apk',
+                          apkName: 'knock-0.0.4.apk',
+                          apkSizeBytes: 51900000,
+                          isPreRelease: true,
+                          isDraft: false,
+                        ),
+                        onSnooze: () {},
+                        onPendingInstall: () {},
+                      ),
+                    ),
+                    const SizedBox(height: BwSpace.s),
+                    BwRow(
                       title: 'Diagnostics',
                       subtitle: 'Recent Wi-Fi scan log',
                       trailing: Icon(

@@ -43,11 +43,8 @@ class ProfileEditScreen extends StatelessWidget {
 
 /// Reusable profile setup form (Onboarding Step 1 and Settings Edit Profile).
 ///
-/// Validates:
-/// - Full name (required)
-/// - Department (required)
-/// - Woxsen email (required, must end in `@woxsen.edu.in`)
-/// - Optional title (`None`, `Dr.`, `Prof.`)
+/// Automatically reads and persists the authenticated email from Supabase Auth
+/// so the professor never types their email twice.
 class ProfileSetupForm extends ConsumerStatefulWidget {
   const ProfileSetupForm({
     super.key,
@@ -69,11 +66,9 @@ class ProfileSetupForm extends ConsumerStatefulWidget {
 class _ProfileSetupFormState extends ConsumerState<ProfileSetupForm> {
   late final TextEditingController _nameController;
   late final TextEditingController _departmentController;
-  late final TextEditingController _emailController;
   String _title = '';
   String? _nameError;
   String? _departmentError;
-  String? _emailError;
   bool _saving = false;
 
   @override
@@ -84,25 +79,30 @@ class _ProfileSetupFormState extends ConsumerState<ProfileSetupForm> {
     _nameController = TextEditingController(text: prefs.profileName);
     _departmentController =
         TextEditingController(text: prefs.profileDepartment);
-    _emailController = TextEditingController(text: prefs.profileEmail);
   }
 
   @override
   void dispose() {
     _nameController.dispose();
     _departmentController.dispose();
-    _emailController.dispose();
     super.dispose();
+  }
+
+  String _resolvedEmail() {
+    final authEmail =
+        ref.read(supabaseClientProvider)?.auth.currentUser?.email?.trim();
+    if (authEmail != null && authEmail.isNotEmpty) {
+      return authEmail.toLowerCase();
+    }
+    return ref.read(appPrefsProvider).profileEmail.trim().toLowerCase();
   }
 
   bool _validate() {
     final name = _nameController.text.trim();
     final dept = _departmentController.text.trim();
-    final email = _emailController.text.trim();
 
     String? nameErr;
     String? deptErr;
-    String? emailErr;
 
     if (name.isEmpty) {
       nameErr = 'Enter your full name.';
@@ -110,19 +110,13 @@ class _ProfileSetupFormState extends ConsumerState<ProfileSetupForm> {
     if (dept.isEmpty) {
       deptErr = 'Enter your department.';
     }
-    if (email.isEmpty) {
-      emailErr = 'Enter your Woxsen email.';
-    } else if (!isValidWoxsenEmail(email)) {
-      emailErr = 'Use an email ending in @woxsen.edu.in.';
-    }
 
     setState(() {
       _nameError = nameErr;
       _departmentError = deptErr;
-      _emailError = emailErr;
     });
 
-    return nameErr == null && deptErr == null && emailErr == null;
+    return nameErr == null && deptErr == null;
   }
 
   Future<void> _submit() async {
@@ -133,7 +127,7 @@ class _ProfileSetupFormState extends ConsumerState<ProfileSetupForm> {
         title: _title,
         fullName: _nameController.text.trim(),
         department: _departmentController.text.trim(),
-        email: _emailController.text.trim().toLowerCase(),
+        email: _resolvedEmail(),
       );
       if (!mounted) return;
       widget.onSaved();
@@ -147,6 +141,7 @@ class _ProfileSetupFormState extends ConsumerState<ProfileSetupForm> {
   @override
   Widget build(BuildContext context) {
     final p = context.bw;
+    final signedInEmail = _resolvedEmail();
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -209,7 +204,8 @@ class _ProfileSetupFormState extends ConsumerState<ProfileSetupForm> {
               TextField(
                 controller: _departmentController,
                 textCapitalization: TextCapitalization.words,
-                textInputAction: TextInputAction.next,
+                textInputAction: TextInputAction.done,
+                onSubmitted: (_) => _submit(),
                 style: BwType.body(p.fg),
                 onChanged: (_) {
                   if (_departmentError != null) {
@@ -221,24 +217,12 @@ class _ProfileSetupFormState extends ConsumerState<ProfileSetupForm> {
                   errorText: _departmentError,
                 ),
               ),
-              const SizedBox(height: BwSpace.m),
-              Text('Woxsen email', style: BwType.captionStrong(p.fgMuted)),
-              const SizedBox(height: BwSpace.s),
-              TextField(
-                controller: _emailController,
-                keyboardType: TextInputType.emailAddress,
-                autocorrect: false,
-                textInputAction: TextInputAction.done,
-                onSubmitted: (_) => _submit(),
-                style: BwType.body(p.fg),
-                onChanged: (_) {
-                  if (_emailError != null) setState(() => _emailError = null);
-                },
-                decoration: InputDecoration(
-                  hintText: 'name@woxsen.edu.in',
-                  errorText: _emailError,
-                ),
-              ),
+              if (signedInEmail.isNotEmpty) ...[
+                const SizedBox(height: BwSpace.m),
+                Text('Signed in as', style: BwType.captionStrong(p.fgMuted)),
+                const SizedBox(height: BwSpace.xxs),
+                Text(signedInEmail, style: BwType.monoMeta(p.fgSecondary)),
+              ],
             ],
           ),
         ),

@@ -1,7 +1,7 @@
 name: knock
 description: "KNOCK — Find the right door. Woxsen University faculty app."
 publish_to: 'none'
-version: 0.0.3+3
+version: 0.0.4+4
 
 environment:
   sdk: ^3.14.0

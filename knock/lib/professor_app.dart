@@ -1,8 +1,10 @@
+import 'dart:async' show StreamSubscription;
 import 'dart:ui' show ImageFilter;
 
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:supabase_flutter/supabase_flutter.dart' show AuthState;
 
 import 'core/core.dart';
 import 'features/diagnostics/diagnostics.dart';
@@ -86,9 +88,6 @@ class _ProfessorAppState extends ConsumerState<ProfessorApp>
 
     final store = ref.read(preferencesStoreProvider);
     final now = DateTime.now();
-    if (!UpdateLogic.shouldAutoCheck(lastCheck: store.updateLastCheck, now: now)) {
-      return;
-    }
 
     final updater = ref.read(updateServiceProvider);
     final version = await updater.platform.getVersionName();
@@ -212,9 +211,30 @@ class _ProfessorRootGate extends ConsumerStatefulWidget {
 }
 
 class _ProfessorRootGateState extends ConsumerState<_ProfessorRootGate> {
+  StreamSubscription<AuthState>? _authSub;
+
+  @override
+  void initState() {
+    super.initState();
+    final client = ref.read(supabaseClientProvider);
+    if (client != null) {
+      _authSub = client.auth.onAuthStateChange.listen((_) {
+        if (mounted) setState(() {});
+      });
+    }
+  }
+
+  @override
+  void dispose() {
+    _authSub?.cancel();
+    super.dispose();
+  }
+
   @override
   Widget build(BuildContext context) {
     final client = ref.watch(supabaseClientProvider);
+    // Strict auth gate: when Supabase is active, require a live session before
+    // allowing access to Onboarding/Profile Setup or Home.
     final signedIn = client == null || client.auth.currentSession != null;
     if (!signedIn) {
       return AuroraBackground(
