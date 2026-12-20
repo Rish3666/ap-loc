@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/core.dart';
+import 'update_sheet.dart';
 
 /// Final **KNOCK** Settings screen:
 /// - `KNOCK` header + theme cycler + status pill
@@ -33,6 +34,64 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen>
     with AutomaticKeepAliveClientMixin {
   int _versionTapCount = 0;
   bool _debugUnlocked = false;
+  bool _checkingUpdate = false;
+  String? _updateMessage;
+  String _installedVersion = KnockBrand.version;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) => _loadVersion());
+  }
+
+  Future<void> _loadVersion() async {
+    final version = await ref.read(updateServiceProvider).platform.getVersionName();
+    if (!mounted || version == '0.0.0') return;
+    setState(() => _installedVersion = version);
+  }
+
+  Future<void> _checkUpdatesManual() async {
+    if (_checkingUpdate) return;
+    setState(() {
+      _checkingUpdate = true;
+      _updateMessage = null;
+    });
+
+    final updater = ref.read(updateServiceProvider);
+    final prefs = ref.read(preferencesStoreProvider);
+    final version = await updater.platform.getVersionName();
+    final effectiveVersion = version == '0.0.0' ? _installedVersion : version;
+
+    final outcome = await updater.checkForUpdates(
+      currentVersion: effectiveVersion,
+    );
+    await prefs.setUpdateLastCheck(DateTime.now());
+    if (outcome.etag != null) {
+      await prefs.setUpdateEtag(outcome.etag);
+    }
+
+    if (!mounted) return;
+    setState(() {
+      _checkingUpdate = false;
+      _installedVersion = effectiveVersion;
+      _updateMessage = outcome.result.message;
+    });
+
+    final release = outcome.result.release;
+    if (outcome.result.status == UpdateCheckStatus.updateAvailable &&
+        release != null) {
+      await showUpdateSheet(
+        context,
+        ref,
+        release: release,
+        onSnooze: () => prefs.setUpdateSnooze(
+          release.version,
+          DateTime.now().add(UpdateConfig.snoozeDuration),
+        ),
+        onPendingInstall: () {},
+      );
+    }
+  }
 
   @override
   bool get wantKeepAlive => true;
@@ -253,6 +312,57 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen>
                           onPressed: () => ref
                               .read(batteryExemptProvider.notifier)
                               .openSettings(),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: BwSpace.l),
+                  const SectionLabel('UPDATES'),
+                  const SizedBox(height: BwSpace.s),
+                  GlassCard(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: [
+                            Text(
+                              'Current version',
+                              style: BwType.bodyStrong(p.fg),
+                            ),
+                            Text(
+                              'v$_installedVersion',
+                              style: BwType.monoMeta(p.fgMuted),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: BwSpace.xxs),
+                        Text(
+                          'GitHub Releases · knock-v*',
+                          style: BwType.monoMeta(p.fgMuted),
+                        ),
+                        const SizedBox(height: BwSpace.m),
+                        BwButton(
+                          label: _checkingUpdate
+                              ? 'Checking...'
+                              : 'Check for updates',
+                          onPressed: _checkingUpdate ? null : _checkUpdatesManual,
+                        ),
+                        if (_updateMessage != null) ...[
+                          const SizedBox(height: BwSpace.s),
+                          Text(
+                            _updateMessage!,
+                            style: BwType.monoMeta(p.fgSecondary),
+                          ),
+                        ],
+                        const SizedBox(height: BwSpace.s),
+                        BwButton(
+                          label: 'Open Releases',
+                          variant: BwButtonVariant.secondary,
+                          onPressed: () => ref
+                              .read(updateServiceProvider)
+                              .platform
+                              .openUrl(UpdateConfig.releasesWebUrl),
                         ),
                       ],
                     ),

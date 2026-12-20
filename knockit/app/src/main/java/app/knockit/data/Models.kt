@@ -14,25 +14,39 @@ data class FacultyLocation(
     @SerialName("faculty_id") val facultyId: String,
     @SerialName("faculty_name") val facultyName: String,
     @SerialName("department") val department: String = "",
-    @SerialName("building") val building: String = "Law-block",
-    @SerialName("floor") val floor: String = "0",
-    @SerialName("room") val room: String = "",
+    @SerialName("building") val building: String? = null,
+    @SerialName("floor") val floor: String? = null,
+    @SerialName("room") val room: String? = null,
     @SerialName("confidence") val confidence: Double = 0.0,
     @SerialName("is_live") val isLive: Boolean = false,
     @SerialName("updated_at") val updatedAt: String = "",
     @SerialName("source_device") val sourceDevice: String? = null,
+    @SerialName("availability") val availability: String? = null,
+    @SerialName("note") val note: String? = null,
 ) {
     val updatedAtEpochMs: Long
         get() = parseIsoEpochMs(updatedAt)
+
+    val hasLocation: Boolean
+        get() = !room.isNullOrBlank() && !floor.isNullOrBlank() && !building.isNullOrBlank()
 
     val confidencePercent: Int
         get() = (confidence.coerceIn(0.0, 1.0) * 100.0).roundToInt()
 
     val floorLabel: String
-        get() = CampusRoomCatalog.formatFloorLabel(floor)
+        get() = if (floor.isNullOrBlank()) "" else CampusRoomCatalog.formatFloorLabel(floor)
 
     val wayfindingLine: String
-        get() = "${building.ifBlank { "Law-block" }} · $floorLabel"
+        get() {
+            val b = building?.trim().orEmpty()
+            val fl = floorLabel
+            return when {
+                b.isNotEmpty() && fl.isNotEmpty() -> "$b · $fl"
+                b.isNotEmpty() -> b
+                fl.isNotEmpty() -> fl
+                else -> "Location hidden"
+            }
+        }
 
     val initials: String
         get() {
@@ -220,15 +234,18 @@ object FacultyFiltering {
         val needle = query.trim().lowercase()
         return items
             .asSequence()
-            .filter { floorFilter.matches(it.floor) }
+            .filter { item ->
+                val f = item.floor.orEmpty()
+                floorFilter.floorCode == null || floorFilter.matches(f)
+            }
             .filter { item ->
                 if (needle.isEmpty()) {
                     true
                 } else {
                     item.facultyName.lowercase().contains(needle) ||
                         item.department.lowercase().contains(needle) ||
-                        item.room.lowercase().contains(needle) ||
-                        item.building.lowercase().contains(needle) ||
+                        item.room.orEmpty().lowercase().contains(needle) ||
+                        item.building.orEmpty().lowercase().contains(needle) ||
                         item.floorLabel.lowercase().contains(needle)
                 }
             }

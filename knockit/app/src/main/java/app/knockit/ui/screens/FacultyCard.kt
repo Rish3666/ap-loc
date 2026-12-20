@@ -92,7 +92,11 @@ fun FacultyCard(
         p.inkSoft
     }
 
-    val roomLabel = faculty.room.ifBlank { "Room pending" }
+    val roomLabel = when {
+        !faculty.isLive -> "Offline"
+        faculty.room.isNullOrBlank() -> "Locating..."
+        else -> faculty.room
+    }
     val freshness = faculty.freshnessLabel(nowMs)
 
     Row(
@@ -150,13 +154,23 @@ fun FacultyCard(
                 isLive = faculty.isLive,
             )
 
-            Text(
-                text = "${faculty.floorLabel} · ${faculty.building}",
-                style = Knockit.type.caption,
-                color = p.inkSoft,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
+            if (faculty.isLive && faculty.hasLocation) {
+                Text(
+                    text = "${faculty.floorLabel} · ${faculty.building}",
+                    style = Knockit.type.caption,
+                    color = p.inkSoft,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            } else if (!faculty.isLive) {
+                Text(
+                    text = "Not sharing location",
+                    style = Knockit.type.caption,
+                    color = p.inkSoft,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
         }
 
         Spacer(Modifier.width(8.dp))

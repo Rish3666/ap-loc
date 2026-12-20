@@ -181,7 +181,11 @@ fun FacultyDetailSheet(
                 )
 
                 Text(
-                    text = shown.room.ifBlank { "Room pending" },
+                    text = when {
+                        !shown.isLive -> "Offline"
+                        shown.room.isNullOrBlank() -> "Locating..."
+                        else -> shown.room
+                    },
                     style = Knockit.type.hero.copy(
                         fontSize = Knockit.type.title.fontSize * 1.15f,
                         lineHeight = Knockit.type.title.lineHeight * 1.1f,
@@ -369,7 +373,11 @@ private fun shareFacultyLocation(
     faculty: FacultyLocation,
     nowMs: Long,
 ) {
-    val roomPart = faculty.room.ifBlank { "Room pending" }
+    val roomPart = when {
+        !faculty.isLive -> "Offline"
+        faculty.room.isNullOrBlank() -> "Locating..."
+        else -> faculty.room
+    }
     val statusPart = if (faculty.isLive) {
         "Live · ${faculty.confidencePercent}% confidence"
     } else {

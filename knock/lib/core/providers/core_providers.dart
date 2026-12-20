@@ -1,8 +1,10 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../models/models.dart';
 import '../services/services.dart';
+import '../services/update_service.dart';
 import '../theme/bw_theme.dart';
 
 // -----------------------------------------------------------------------------
@@ -42,6 +44,12 @@ final configServiceProvider = Provider<ConfigService>((Ref ref) {
 
 final batteryServiceProvider = Provider<BatteryService>((Ref ref) {
   return PlatformBatteryService();
+});
+
+final supabaseClientProvider = Provider<SupabaseClient?>((Ref ref) => null);
+
+final updateServiceProvider = Provider<KnockUpdateService>((Ref ref) {
+  return KnockUpdateService();
 });
 
 // -----------------------------------------------------------------------------

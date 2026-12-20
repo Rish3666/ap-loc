@@ -9,6 +9,7 @@ import 'features/diagnostics/diagnostics.dart';
 import 'features/home/home.dart';
 import 'features/onboarding/onboarding.dart';
 import 'features/settings/settings.dart';
+import 'features/settings/update_sheet.dart';
 import 'features/splash/splash.dart';
 
 abstract final class ProfessorRoutes {
@@ -36,11 +37,18 @@ class ProfessorApp extends ConsumerStatefulWidget {
 class _ProfessorAppState extends ConsumerState<ProfessorApp>
     with WidgetsBindingObserver {
   int _replayCounter = 0;
+  bool _pendingInstall = false;
+  bool _splashCompleted = false;
+  bool _updateCheckStarted = false;
 
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    if (widget.skipSplash) {
+      _splashCompleted = true;
+      WidgetsBinding.instance.addPostFrameCallback((_) => _maybeAutoCheckUpdate());
+    }
   }
 
   @override
@@ -54,7 +62,74 @@ class _ProfessorAppState extends ConsumerState<ProfessorApp>
     if (state == AppLifecycleState.resumed) {
       ref.read(batteryExemptProvider.notifier).refresh();
       ref.read(professorProvider.notifier).refresh();
+      if (_pendingInstall) {
+        _resumePendingInstall();
+      }
     }
+  }
+
+  Future<void> _resumePendingInstall() async {
+    final updater = ref.read(updateServiceProvider);
+    final canInstall = await updater.platform.canInstallPackages();
+    if (!canInstall) return;
+    _pendingInstall = false;
+    final apk = updater.cachedApkFile;
+    if (await apk.exists()) {
+      await updater.platform.installApk(apk.path);
+      await updater.cleanupCachedApk();
+    }
+  }
+
+  Future<void> _maybeAutoCheckUpdate() async {
+    if (!_splashCompleted || _updateCheckStarted) return;
+    _updateCheckStarted = true;
+
+    final store = ref.read(preferencesStoreProvider);
+    final now = DateTime.now();
+    if (!UpdateLogic.shouldAutoCheck(lastCheck: store.updateLastCheck, now: now)) {
+      return;
+    }
+
+    final updater = ref.read(updateServiceProvider);
+    final version = await updater.platform.getVersionName();
+    if (version == '0.0.0') return;
+
+    final outcome = await updater.checkForUpdates(
+      currentVersion: version,
+      etag: store.updateEtag,
+    );
+    await store.setUpdateLastCheck(now);
+    if (outcome.etag != null) {
+      await store.setUpdateEtag(outcome.etag);
+    }
+
+    final release = outcome.result.release;
+    if (!mounted ||
+        outcome.result.status != UpdateCheckStatus.updateAvailable ||
+        release == null) {
+      return;
+    }
+
+    if (UpdateLogic.isSnoozed(
+      version: release.version,
+      snoozedVersion: store.updateSnoozedVersion,
+      snoozedUntil: store.updateSnoozedUntil,
+      now: now,
+    )) {
+      return;
+    }
+
+    if (!mounted) return;
+    await showUpdateSheet(
+      context,
+      ref,
+      release: release,
+      onSnooze: () => store.setUpdateSnooze(
+        release.version,
+        DateTime.now().add(UpdateConfig.snoozeDuration),
+      ),
+      onPendingInstall: () => _pendingInstall = true,
+    );
   }
 
   void _replayIntro() {
@@ -103,6 +178,10 @@ class _ProfessorAppState extends ConsumerState<ProfessorApp>
       home: SplashDoor(
         key: ValueKey<int>(_replayCounter),
         skip: widget.skipSplash && _replayCounter == 0,
+        onFinished: () {
+          _splashCompleted = true;
+          _maybeAutoCheckUpdate();
+        },
         destination: _ProfessorRootGate(onReplayIntro: _replayIntro),
       ),
     );
@@ -123,13 +202,28 @@ class _ProfessorAppState extends ConsumerState<ProfessorApp>
   }
 }
 
-class _ProfessorRootGate extends ConsumerWidget {
+class _ProfessorRootGate extends ConsumerStatefulWidget {
   const _ProfessorRootGate({required this.onReplayIntro});
 
   final VoidCallback onReplayIntro;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<_ProfessorRootGate> createState() => _ProfessorRootGateState();
+}
+
+class _ProfessorRootGateState extends ConsumerState<_ProfessorRootGate> {
+  @override
+  Widget build(BuildContext context) {
+    final client = ref.watch(supabaseClientProvider);
+    final signedIn = client == null || client.auth.currentSession != null;
+    if (!signedIn) {
+      return AuroraBackground(
+        child: AuthScreen(
+          onAuthenticated: () => setState(() {}),
+        ),
+      );
+    }
+
     final bool ready = ref.watch(
       appPrefsProvider.select(
         (AppPrefsState p) => p.onboardingDone && p.hasProfile,
@@ -138,7 +232,7 @@ class _ProfessorRootGate extends ConsumerWidget {
     if (!ready) {
       return const _OnboardingRouteView();
     }
-    return _KnockShell(onReplayIntro: onReplayIntro);
+    return _KnockShell(onReplayIntro: widget.onReplayIntro);
   }
 }
 

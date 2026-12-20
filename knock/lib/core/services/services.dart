@@ -268,6 +268,10 @@ class PreferencesStore {
   static const String keyPausedUntilMs = 'knock_paused_until_ms';
   static const String keyThemeMode = 'knock_theme_mode';
   static const String keyBatteryBannerDismissed = 'knock_battery_banner_dismissed';
+  static const String keyUpdateEtag = 'knock_update_etag';
+  static const String keyUpdateLastCheckMs = 'knock_update_last_check_ms';
+  static const String keyUpdateSnoozedVersion = 'knock_update_snoozed_version';
+  static const String keyUpdateSnoozedUntilMs = 'knock_update_snoozed_until_ms';
 
   final SharedPreferences? _prefs;
   final Map<String, Object>? _memory;
@@ -372,6 +376,26 @@ class PreferencesStore {
 
   bool get batteryBannerDismissed => _getBool(keyBatteryBannerDismissed);
 
+  String? get updateEtag {
+    final val = _getString(keyUpdateEtag);
+    return val.isEmpty ? null : val;
+  }
+
+  DateTime? get updateLastCheck {
+    final ms = _getInt(keyUpdateLastCheckMs, fallback: 0);
+    return ms <= 0 ? null : DateTime.fromMillisecondsSinceEpoch(ms);
+  }
+
+  String? get updateSnoozedVersion {
+    final val = _getString(keyUpdateSnoozedVersion);
+    return val.isEmpty ? null : val;
+  }
+
+  DateTime? get updateSnoozedUntil {
+    final ms = _getInt(keyUpdateSnoozedUntilMs, fallback: 0);
+    return ms <= 0 ? null : DateTime.fromMillisecondsSinceEpoch(ms);
+  }
+
   Future<void> setConsentAccepted(bool value) => _setBool(keyConsent, value);
   Future<void> setOnboardingDone(bool value) => _setBool(keyOnboardingDone, value);
   Future<void> setSharingEnabled(bool value) => _setBool(keySharing, value);
@@ -408,6 +432,22 @@ class PreferencesStore {
 
   Future<void> setBatteryBannerDismissed(bool value) =>
       _setBool(keyBatteryBannerDismissed, value);
+
+  Future<void> setUpdateEtag(String? etag) =>
+      etag == null ? _remove(keyUpdateEtag) : _setString(keyUpdateEtag, etag);
+
+  Future<void> setUpdateLastCheck(DateTime time) =>
+      _setInt(keyUpdateLastCheckMs, time.millisecondsSinceEpoch);
+
+  Future<void> setUpdateSnooze(String version, DateTime until) async {
+    await _setString(keyUpdateSnoozedVersion, version);
+    await _setInt(keyUpdateSnoozedUntilMs, until.millisecondsSinceEpoch);
+  }
+
+  Future<void> clearUpdateSnooze() async {
+    await _remove(keyUpdateSnoozedVersion);
+    await _remove(keyUpdateSnoozedUntilMs);
+  }
 
   Future<void> clearAll() async {
     for (final key in <String>[
