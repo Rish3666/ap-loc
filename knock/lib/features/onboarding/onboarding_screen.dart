@@ -181,7 +181,7 @@ class _ConsentAndPermissionsStep extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text('What Knock uses', style: BwType.leadStrong(p.fg)),
+              Text('What PinHere uses', style: BwType.leadStrong(p.fg)),
               const SizedBox(height: BwSpace.s),
               Text(
                 '• Nearby Wi-Fi signals to detect your building, floor, or room when confident.',

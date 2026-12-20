@@ -44,7 +44,7 @@ android {
         versionCode = 3
         versionName = "0.0.3"
 
-        buildConfigField("String", "APP_NAME", "\"locopin\"")
+        buildConfigField("String", "APP_NAME", "\"PinWhere\"")
         buildConfigField("String", "GITHUB_REPO", "\"Rish3666/ap-loc\"")
         buildConfigField("String", "RELEASE_TAG_PREFIX", "\"knockit-v\"")
     }

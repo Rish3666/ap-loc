@@ -213,7 +213,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
                             crossAxisAlignment: CrossAxisAlignment.stretch,
                             children: [
                               Text(
-                                'Set battery to Unrestricted so Knock keeps working with the screen off.',
+                                'Set battery to Unrestricted so PinHere keeps working with the screen off.',
                                 style: BwType.bodyStrong(p.fg),
                               ),
                               const SizedBox(height: BwSpace.m),

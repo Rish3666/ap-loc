@@ -44,7 +44,7 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
-private const val SPLASH_WORD = "locopin"
+private const val SPLASH_WORD = "PinWhere"
 private const val LETTER_GAP_MS = 55L
 
 /**

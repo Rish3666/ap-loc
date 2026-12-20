@@ -444,7 +444,7 @@ private fun shareFacultyLocation(
         faculty.noteText?.let { append("\nNote: $it") }
         append("\n")
         append(statusPart)
-        append("\nShared via locopin")
+        append("\nShared via PinWhere")
     }
     val intent = Intent(Intent.ACTION_SEND).apply {
         type = "text/plain"

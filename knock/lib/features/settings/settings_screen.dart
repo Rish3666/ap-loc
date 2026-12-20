@@ -4,11 +4,11 @@ import 'package:material_ui/material_ui.dart';
 import '../../core/core.dart';
 import 'update_sheet.dart';
 
-/// Final **KNOCK** Settings screen:
-/// - `KNOCK` header + theme cycler + status pill
+/// Final **PinHere** Settings screen:
+/// - `PinHere` header + theme cycler + status pill
 /// - `APPEARANCE` card (`OLED Dark`, `Morning`, `System` + description)
 /// - `PROFILE` card (name, department, email, Edit profile)
-/// - `SCHEDULE` auto-off time (`showTimePicker`, no presets!)
+/// - `SCHEDULE` auto-off time (`showSimpleTimeSheet`, no presets!)
 /// - `BATTERY` row (`Allowed` / `Not allowed` + `Open settings`)
 /// - `ACCOUNT` (`Delete my data`, `Sign out`)
 /// - Hidden Diagnostics entry (5 taps on version footer)
@@ -104,10 +104,11 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen>
   }
 
   Future<void> _pickAutoOffTime(int currentHour, int currentMinute) async {
-    final picked = await showTimePicker(
-      context: context,
+    final picked = await showSimpleTimeSheet(
+      context,
+      title: 'Auto-off time',
       initialTime: TimeOfDay(hour: currentHour, minute: currentMinute),
-      initialEntryMode: TimePickerEntryMode.input,
+      confirmLabel: 'Save',
     );
     if (picked == null || !mounted) return;
     await ref
@@ -408,7 +409,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen>
                         release: UpdateRelease(
                           tagName: 'knock-v0.0.4',
                           version: '0.0.4',
-                          name: 'KNOCK v0.0.4',
+                          name: 'PinHere v0.0.4',
                           notes:
                               'Test preview of the in-app update sheet.\n\n'
                               '• Strict Supabase Auth gate\n'

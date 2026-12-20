@@ -258,7 +258,7 @@ fun KnockitRoot(
 
                     // Floating top wordmark header with scroll-aware frosted progressive scrim.
                     KnockitHeader(
-                        title = "locopin",
+                        title = "PinWhere",
                         statusText = headerStatusText,
                         statusKind = headerStatusKind,
                         scrolled = activeListScrolled,

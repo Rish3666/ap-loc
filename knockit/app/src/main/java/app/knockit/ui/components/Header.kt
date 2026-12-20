@@ -38,7 +38,7 @@ enum class HeaderStatusKind {
 @Composable
 fun KnockitHeader(
     modifier: Modifier = Modifier,
-    title: String = "locopin",
+    title: String = "PinWhere",
     statusText: String? = null,
     statusKind: HeaderStatusKind = HeaderStatusKind.LIVE,
     scrolled: Boolean = false,

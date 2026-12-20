@@ -1,3 +1,4 @@
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../helpers/location_helpers.dart';
@@ -5,8 +6,9 @@ import '../theme/bw_theme.dart';
 import 'bw_widgets.dart';
 import 'knock_widgets.dart';
 
-/// Simple glass custom time picker sheet (Hour / Minute steppers + AM/PM pills).
-/// Replaces Material's radial clock dial.
+/// Unified **PinHere** time picker supporting scroll wheel, `−`/`+` buttons, and
+/// direct typing (24-hour `00–23` : `00–59`), used identically by Auto-off time
+/// and Pause → Custom time.
 Future<TimeOfDay?> showSimpleTimeSheet(
   BuildContext context, {
   required String title,
@@ -37,158 +39,267 @@ class _SimpleTimeSheetBody extends StatefulWidget {
 }
 
 class _SimpleTimeSheetBodyState extends State<_SimpleTimeSheetBody> {
-  late int _hour24 = widget.initialTime.hour;
-  late int _minute = widget.initialTime.minute;
-
-  bool get _isPm => _hour24 >= 12;
-
-  int get _hour12 {
-    final h = _hour24 % 12;
-    return h == 0 ? 12 : h;
-  }
-
-  void _stepHour(int delta) {
-    setState(() {
-      _hour24 = (_hour24 + delta + 24) % 24;
-    });
-  }
-
-  void _stepMinute(int delta) {
-    setState(() {
-      _minute = (_minute + delta + 60) % 60;
-    });
-  }
-
-  void _setPm(bool pm) {
-    if (_isPm == pm) return;
-    setState(() {
-      _hour24 = pm ? (_hour24 + 12) : (_hour24 - 12);
-    });
-  }
+  late TimeOfDay _selected = widget.initialTime;
 
   @override
   Widget build(BuildContext context) {
     final p = context.bw;
-    final formatted = formatTimeOfDay(_hour24, _minute);
-
     return Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        GlassCard(
-          radius: BwRadius.tile,
-          child: Center(
-            child: Text(
-              formatted,
-              style: BwType.display(p.fg),
-            ),
-          ),
+        KnockTimePickerControl(
+          hour: _selected.hour,
+          minute: _selected.minute,
+          onChanged: (next) => setState(() => _selected = next),
         ),
         const SizedBox(height: BwSpace.m),
-        GlassCard(
-          radius: BwRadius.tile,
-          child: Column(
-            children: [
-              _TimeRow(
-                label: 'Hour',
-                value: _hour12.toString().padLeft(2, '0'),
-                onMinus: () => _stepHour(-1),
-                onPlus: () => _stepHour(1),
-              ),
-              const SizedBox(height: BwSpace.s),
-              _TimeRow(
-                label: 'Minute',
-                value: _minute.toString().padLeft(2, '0'),
-                onMinus: () => _stepMinute(-5),
-                onPlus: () => _stepMinute(5),
-              ),
-              const SizedBox(height: BwSpace.m),
-              Row(
-                children: [
-                  Expanded(
-                    child: _PeriodPill(
-                      label: 'AM',
-                      selected: !_isPm,
-                      onTap: () => _setPm(false),
-                    ),
-                  ),
-                  const SizedBox(width: BwSpace.s),
-                  Expanded(
-                    child: _PeriodPill(
-                      label: 'PM',
-                      selected: _isPm,
-                      onTap: () => _setPm(true),
-                    ),
-                  ),
-                ],
-              ),
-            ],
-          ),
+        Text(
+          'Selected: ${formatTimeOfDay(_selected.hour, _selected.minute)}',
+          textAlign: TextAlign.center,
+          style: BwType.monoMeta(p.fgSecondary),
         ),
         const SizedBox(height: BwSpace.m),
         BwButton(
           label: widget.confirmLabel,
-          onPressed: () => Navigator.of(context)
-              .pop(TimeOfDay(hour: _hour24, minute: _minute)),
+          onPressed: () => Navigator.of(context).pop(_selected),
         ),
       ],
     );
   }
 }
 
-class _TimeRow extends StatelessWidget {
-  const _TimeRow({
-    required this.label,
-    required this.value,
-    required this.onMinus,
-    required this.onPlus,
+/// Reusable scroll + button + direct-type time picker widget.
+class KnockTimePickerControl extends StatefulWidget {
+  const KnockTimePickerControl({
+    super.key,
+    required this.hour,
+    required this.minute,
+    required this.onChanged,
   });
 
-  final String label;
-  final String value;
-  final VoidCallback onMinus;
-  final VoidCallback onPlus;
+  final int hour;
+  final int minute;
+  final ValueChanged<TimeOfDay> onChanged;
+
+  @override
+  State<KnockTimePickerControl> createState() => _KnockTimePickerControlState();
+}
+
+class _KnockTimePickerControlState extends State<KnockTimePickerControl> {
+  late FixedExtentScrollController _hourScroll;
+  late FixedExtentScrollController _minuteScroll;
+  late TextEditingController _hourText;
+  late TextEditingController _minuteText;
+  bool _syncing = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _hourScroll = FixedExtentScrollController(initialItem: widget.hour);
+    _minuteScroll = FixedExtentScrollController(initialItem: widget.minute);
+    _hourText = TextEditingController(text: widget.hour.toString().padLeft(2, '0'));
+    _minuteText =
+        TextEditingController(text: widget.minute.toString().padLeft(2, '0'));
+  }
+
+  @override
+  void dispose() {
+    _hourScroll.dispose();
+    _minuteScroll.dispose();
+    _hourText.dispose();
+    _minuteText.dispose();
+    super.dispose();
+  }
+
+  void _updateHour(int value, {bool fromScroll = false, bool fromText = false}) {
+    final next = (value + 24) % 24;
+    _syncing = true;
+    if (!fromScroll && _hourScroll.hasClients) {
+      _hourScroll.jumpToItem(next);
+    }
+    if (!fromText) {
+      final t = next.toString().padLeft(2, '0');
+      _hourText.value = TextEditingValue(
+        text: t,
+        selection: TextSelection.collapsed(offset: t.length),
+      );
+    }
+    _syncing = false;
+    widget.onChanged(TimeOfDay(hour: next, minute: widget.minute));
+  }
+
+  void _updateMinute(int value, {bool fromScroll = false, bool fromText = false}) {
+    final next = (value + 60) % 60;
+    _syncing = true;
+    if (!fromScroll && _minuteScroll.hasClients) {
+      _minuteScroll.jumpToItem(next);
+    }
+    if (!fromText) {
+      final t = next.toString().padLeft(2, '0');
+      _minuteText.value = TextEditingValue(
+        text: t,
+        selection: TextSelection.collapsed(offset: t.length),
+      );
+    }
+    _syncing = false;
+    widget.onChanged(TimeOfDay(hour: widget.hour, minute: next));
+  }
 
   @override
   Widget build(BuildContext context) {
     final p = context.bw;
-    return Row(
+    return GlassCard(
+      radius: BwRadius.tile,
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.center,
+        children: [
+          Expanded(
+            child: _TimeWheelColumn(
+              label: 'Hour',
+              value: widget.hour,
+              maxCount: 24,
+              scrollController: _hourScroll,
+              textController: _hourText,
+              onStep: (delta) => _updateHour(widget.hour + delta),
+              onScrollChanged: (val) {
+                if (!_syncing) _updateHour(val, fromScroll: true);
+              },
+              onTextChanged: (raw) {
+                final parsed = int.tryParse(raw);
+                if (parsed != null && parsed >= 0 && parsed <= 23) {
+                  _updateHour(parsed, fromText: true);
+                }
+              },
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: BwSpace.s),
+            child: Text(':', style: BwType.display(p.fg)),
+          ),
+          Expanded(
+            child: _TimeWheelColumn(
+              label: 'Minute',
+              value: widget.minute,
+              maxCount: 60,
+              scrollController: _minuteScroll,
+              textController: _minuteText,
+              onStep: (delta) => _updateMinute(widget.minute + delta),
+              onScrollChanged: (val) {
+                if (!_syncing) _updateMinute(val, fromScroll: true);
+              },
+              onTextChanged: (raw) {
+                final parsed = int.tryParse(raw);
+                if (parsed != null && parsed >= 0 && parsed <= 59) {
+                  _updateMinute(parsed, fromText: true);
+                }
+              },
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _TimeWheelColumn extends StatelessWidget {
+  const _TimeWheelColumn({
+    required this.label,
+    required this.value,
+    required this.maxCount,
+    required this.scrollController,
+    required this.textController,
+    required this.onStep,
+    required this.onScrollChanged,
+    required this.onTextChanged,
+  });
+
+  final String label;
+  final int value;
+  final int maxCount;
+  final FixedExtentScrollController scrollController;
+  final TextEditingController textController;
+  final ValueChanged<int> onStep;
+  final ValueChanged<int> onScrollChanged;
+  final ValueChanged<String> onTextChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.bw;
+    return Column(
+      mainAxisSize: MainAxisSize.min,
       children: [
-        Expanded(child: Text(label, style: BwType.bodyStrong(p.fg))),
-        _CircleIconBtn(
-          icon: Icons.remove_rounded,
-          semanticLabel: 'Decrease $label',
-          onTap: onMinus,
-        ),
-        const SizedBox(width: BwSpace.s),
+        Text(label, style: BwType.captionStrong(p.fgMuted)),
+        const SizedBox(height: BwSpace.s),
+        // Direct-type numeric box (synced with wheel & buttons)
         SizedBox(
-          width: 48,
-          child: Text(
-            value,
+          height: 48,
+          child: TextField(
+            controller: textController,
+            keyboardType: TextInputType.number,
             textAlign: TextAlign.center,
-            style: BwType.monoMeta(p.fg),
+            style: BwType.title(p.fg),
+            inputFormatters: <TextInputFormatter>[
+              FilteringTextInputFormatter.digitsOnly,
+              LengthLimitingTextInputFormatter(2),
+            ],
+            onChanged: onTextChanged,
+            decoration: const InputDecoration(
+              contentPadding: EdgeInsets.symmetric(vertical: BwSpace.s),
+            ),
           ),
         ),
-        const SizedBox(width: BwSpace.s),
-        _CircleIconBtn(
-          icon: Icons.add_rounded,
-          semanticLabel: 'Increase $label',
-          onTap: onPlus,
+        const SizedBox(height: BwSpace.s),
+        // Up button (decreases: e.g. 18 -> 17)
+        _SmallIconBtn(
+          icon: Icons.keyboard_arrow_up_rounded,
+          label: 'Previous $label',
+          onTap: () => onStep(-1),
+        ),
+        // Scroll wheel (scroll up -> 17, scroll down -> 19)
+        SizedBox(
+          height: 96,
+          child: ListWheelScrollView.useDelegate(
+            controller: scrollController,
+            itemExtent: 34,
+            perspective: 0.003,
+            physics: const FixedExtentScrollPhysics(),
+            onSelectedItemChanged: onScrollChanged,
+            childDelegate: ListWheelChildLoopingListDelegate(
+              children: List<Widget>.generate(maxCount, (i) {
+                final isSelected = i == value;
+                return Center(
+                  child: Text(
+                    i.toString().padLeft(2, '0'),
+                    style: isSelected
+                        ? BwType.title(p.fg)
+                        : BwType.body(p.fgMuted),
+                  ),
+                );
+              }),
+            ),
+          ),
+        ),
+        // Down button (increases: e.g. 18 -> 19)
+        _SmallIconBtn(
+          icon: Icons.keyboard_arrow_down_rounded,
+          label: 'Next $label',
+          onTap: () => onStep(1),
         ),
       ],
     );
   }
 }
 
-class _CircleIconBtn extends StatelessWidget {
-  const _CircleIconBtn({
+class _SmallIconBtn extends StatelessWidget {
+  const _SmallIconBtn({
     required this.icon,
-    required this.semanticLabel,
+    required this.label,
     required this.onTap,
   });
 
   final IconData icon;
-  final String semanticLabel;
+  final String label;
   final VoidCallback onTap;
 
   @override
@@ -196,7 +307,7 @@ class _CircleIconBtn extends StatelessWidget {
     final p = context.bw;
     return Semantics(
       button: true,
-      label: semanticLabel,
+      label: label,
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
         onTap: onTap,
@@ -206,53 +317,9 @@ class _CircleIconBtn extends StatelessWidget {
           alignment: Alignment.center,
           decoration: BoxDecoration(
             color: p.selectedPillFill,
-            shape: BoxShape.circle,
-            border: Border.all(color: p.glassBorder, width: BwBorder.width),
-          ),
-          child: Icon(icon, size: 20, color: p.fg),
-        ),
-      ),
-    );
-  }
-}
-
-class _PeriodPill extends StatelessWidget {
-  const _PeriodPill({
-    required this.label,
-    required this.selected,
-    required this.onTap,
-  });
-
-  final String label;
-  final bool selected;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final p = context.bw;
-    return Semantics(
-      button: true,
-      selected: selected,
-      label: label,
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onTap: onTap,
-        child: Container(
-          constraints: const BoxConstraints(minHeight: BwSpace.touchMin),
-          alignment: Alignment.center,
-          decoration: BoxDecoration(
-            color: selected ? p.primaryBtnBg : p.glassFill,
             borderRadius: BwRadius.pillBorder,
-            border: selected
-                ? null
-                : Border.all(color: p.glassBorder, width: BwBorder.width),
           ),
-          child: Text(
-            label,
-            style: selected
-                ? BwType.bodyStrong(p.primaryBtnFg)
-                : BwType.body(p.fg),
-          ),
+          child: Icon(icon, size: 22, color: p.fg),
         ),
       ),
     );

@@ -120,7 +120,7 @@ fun UpdateAvailableDialog(
                 }
                 Spacer(Modifier.height(2.dp))
                 Text(
-                    text = "locopin v${update.version}",
+                    text = "PinWhere v${update.version}",
                     style = Knockit.type.title,
                     color = p.ink,
                 )
@@ -204,7 +204,7 @@ fun UpdateAvailableDialog(
 
                 is InstallProgress.NeedsInstallPermission -> {
                     Text(
-                        text = "Allow locopin to install updates from this source to continue.",
+                        text = "Allow PinWhere to install updates from this source to continue.",
                         style = Knockit.type.caption,
                         color = p.warn,
                         textAlign = TextAlign.Center,
@@ -355,7 +355,7 @@ private fun UpdateEmblem() {
                     colors = listOf(Color(0xFF5475E8), Color(0xFF4CC9A6)),
                 ),
             )
-            .semantics { contentDescription = "locopin update" },
+            .semantics { contentDescription = "PinWhere update" },
         contentAlignment = Alignment.Center,
     ) {
         Canvas(Modifier.size(30.dp)) {

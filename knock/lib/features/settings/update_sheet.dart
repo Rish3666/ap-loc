@@ -246,7 +246,7 @@ class _UpdateSheetContentState extends ConsumerState<_UpdateSheetContent> {
                 radius: BwRadius.control,
                 padding: const EdgeInsets.all(BwSpace.m),
                 child: Text(
-                  'Android needs your permission to install updates from Knock. '
+                  'Android needs your permission to install updates from PinHere. '
                   'Enable it in Settings and return here to finish installing.',
                   style: BwType.body(p.fg),
                 ),

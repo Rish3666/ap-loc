@@ -1,8 +1,7 @@
-# locopin(prof.) — Professor App (`knock/`)
+# PinHere — Professor App (`knock/`)
 
 Standalone Flutter Android app for Woxsen University faculty (`edu.woxsen.knock`).
-Launcher label is **`locopin(prof.)`**; in-app UI brand is **`locopin`**.
-Installs side-by-side alongside **Campus Mapper** (`mobile/`, `edu.campus.campus_mapper`) and **`locopin(stu.)`** (`knockit/`).
+Installs side-by-side alongside **Campus Mapper** (`mobile/`, `edu.campus.campus_mapper`) and **PinWhere** (`knockit/`).
 
 ## Releasing an Update
 
@@ -11,7 +10,7 @@ The in-app updater checks GitHub Releases (`Rish3666/ap-loc`) for tags matching 
 1. Bump `version:` in `knock/pubspec.yaml` (e.g. `0.0.6+6`) **and** `KnockBrand.version` in `knock/lib/core/brand.dart` (e.g. `'0.0.6'`). The build number (`+N`) **must** strictly increase on every release.
 2. Tag and push using the `knock-v` prefix:
    ```bash
-   git tag -a knock-v0.0.6 -m "locopin(prof.) v0.0.6"
+   git tag -a knock-v0.0.6 -m "PinHere v0.0.6"
    git push origin knock-v0.0.6
    ```
 3. Mark the GitHub release as **pre-release** while in testing (`includePreReleases = true`).
