@@ -162,6 +162,12 @@ class AppPrefsNotifier extends Notifier<AppPrefsState> {
     ref.invalidate(professorProvider);
   }
 
+  Future<void> setProfileEmail(String email) async {
+    final normalized = email.trim().toLowerCase();
+    await _store.setProfileEmail(normalized);
+    state = state.copyWith(profileEmail: normalized);
+  }
+
   Future<void> setConsentAccepted(bool value) async {
     await _store.setConsentAccepted(value);
     state = state.copyWith(consentAccepted: value);

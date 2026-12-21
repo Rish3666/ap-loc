@@ -94,7 +94,11 @@ class _ProfileSetupFormState extends ConsumerState<ProfileSetupForm> {
     if (authEmail != null && authEmail.isNotEmpty) {
       return authEmail.toLowerCase();
     }
-    return ref.read(appPrefsProvider).profileEmail.trim().toLowerCase();
+    final prefsEmail = ref.read(appPrefsProvider).profileEmail.trim();
+    if (prefsEmail.isNotEmpty) {
+      return prefsEmail.toLowerCase();
+    }
+    return ref.read(preferencesStoreProvider).profileEmail.trim().toLowerCase();
   }
 
   bool _validate() {

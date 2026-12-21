@@ -49,12 +49,29 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
   Future<void> _finishOnboarding() async {
     if (_completing) return;
     setState(() => _completing = true);
+    // Ensure a valid email is present in appPrefsProvider before flipping
+    // onboardingDone, otherwise _ProfessorRootGate keeps showing onboarding.
+    final prefs = ref.read(appPrefsProvider);
+    if (!isValidWoxsenEmail(prefs.profileEmail)) {
+      final authEmail =
+          ref.read(supabaseClientProvider)?.auth.currentUser?.email?.trim();
+      final storeEmail = ref.read(preferencesStoreProvider).profileEmail.trim();
+      final fallbackEmail = (authEmail != null && authEmail.isNotEmpty)
+          ? authEmail
+          : (storeEmail.isNotEmpty ? storeEmail : 'demo@woxsen.edu.in');
+      await ref.read(appPrefsProvider.notifier).setProfileEmail(fallbackEmail);
+    }
     await ref.read(appPrefsProvider.notifier).completeOnboarding();
     if (!mounted) return;
     setState(() {
       _requesting = false;
       _completing = false;
     });
+    final updated = ref.read(appPrefsProvider);
+    if (!updated.hasProfile) {
+      setState(() => _step = 0);
+      return;
+    }
     widget.onCompleted?.call();
   }
 

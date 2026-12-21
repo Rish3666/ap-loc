@@ -44,7 +44,7 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
     });
 
     final store = ref.read(preferencesStoreProvider);
-    await store.setProfileEmail(email);
+    await ref.read(appPrefsProvider.notifier).setProfileEmail(email);
     await store.setDemoSignedIn(true);
     await ref.read(professorProvider.notifier).refresh();
     if (!mounted) return;
