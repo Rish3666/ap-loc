@@ -22,18 +22,44 @@ class AuthScreen extends ConsumerStatefulWidget {
 }
 
 class _AuthScreenState extends ConsumerState<AuthScreen> {
+  static const int _kCooldownSeconds = 60;
+
   final _emailController = TextEditingController();
   final _passwordController = TextEditingController();
+  final _otpController = TextEditingController();
   bool _isSignUp = false;
+  bool _verifyingSignUp = false;
+  String _pendingEmail = '';
   bool _busy = false;
+  int _resendCooldown = 0;
+  Timer? _resendTimer;
   String? _error;
   String? _info;
 
   @override
   void dispose() {
+    _resendTimer?.cancel();
     _emailController.dispose();
     _passwordController.dispose();
+    _otpController.dispose();
     super.dispose();
+  }
+
+  void _startResendCooldown() {
+    _resendTimer?.cancel();
+    setState(() => _resendCooldown = _kCooldownSeconds);
+    _resendTimer = Timer.periodic(const Duration(seconds: 1), (timer) {
+      if (!mounted) {
+        timer.cancel();
+        return;
+      }
+      if (_resendCooldown <= 1) {
+        timer.cancel();
+        setState(() => _resendCooldown = 0);
+      } else {
+        setState(() => _resendCooldown -= 1);
+      }
+    });
   }
 
   Future<void> _submit() async {
@@ -76,10 +102,14 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
           if (!mounted) return;
           widget.onAuthenticated();
         } else {
+          _otpController.clear();
+          _startResendCooldown();
           setState(() {
             _busy = false;
-            _info = 'Account created. Check your email to verify, then sign in.';
-            _isSignUp = false;
+            _pendingEmail = email;
+            _verifyingSignUp = true;
+            _error = null;
+            _info = 'We sent a verification code to $email.';
           });
         }
       } else {
@@ -107,6 +137,109 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
         _error = 'Could not reach Supabase. Check your connection and try again.';
       });
     }
+  }
+
+  Future<void> _verifySignUpCode() async {
+    if (_busy) return;
+    final client = ref.read(supabaseClientProvider);
+    if (client == null) {
+      setState(() => _error = 'Supabase is not initialized.');
+      return;
+    }
+
+    final code = _otpController.text.trim();
+    if (code.length < 6 || code.length > 8) {
+      setState(() => _error = 'Enter the 6 to 8 digit verification code.');
+      return;
+    }
+
+    setState(() {
+      _busy = true;
+      _error = null;
+      _info = null;
+    });
+
+    try {
+      await client.auth.verifyOTP(
+        email: _pendingEmail,
+        token: code,
+        type: OtpType.signup,
+      );
+      if (!mounted) return;
+      _resendTimer?.cancel();
+      await ref.read(preferencesStoreProvider).setDemoSignedIn(false);
+      await ref.read(appPrefsProvider.notifier).setProfileEmail(_pendingEmail);
+      await ref.read(professorProvider.notifier).refresh();
+      if (!mounted) return;
+      widget.onAuthenticated();
+    } on AuthException catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _busy = false;
+        _error = e.message.isNotEmpty
+            ? e.message
+            : 'Invalid or expired code. Request a new code and try again.';
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _busy = false;
+        _error = 'Could not verify code. Check your connection and try again.';
+      });
+    }
+  }
+
+  Future<void> _resendSignUpCode() async {
+    if (_busy || _resendCooldown > 0) return;
+    final client = ref.read(supabaseClientProvider);
+    if (client == null) {
+      setState(() => _error = 'Supabase is not initialized.');
+      return;
+    }
+
+    setState(() {
+      _busy = true;
+      _error = null;
+      _info = null;
+    });
+
+    try {
+      await client.auth.resend(
+        type: OtpType.signup,
+        email: _pendingEmail,
+      );
+      if (!mounted) return;
+      _startResendCooldown();
+      setState(() {
+        _busy = false;
+        _info = 'A new verification code was sent to $_pendingEmail.';
+      });
+    } on AuthException catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _busy = false;
+        _error = e.message.isNotEmpty
+            ? e.message
+            : 'Could not resend code. Please try again.';
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _busy = false;
+        _error = 'Could not resend code. Check your connection and try again.';
+      });
+    }
+  }
+
+  void _backToSignUpForm() {
+    _resendTimer?.cancel();
+    setState(() {
+      _verifyingSignUp = false;
+      _resendCooldown = 0;
+      _busy = false;
+      _error = null;
+      _info = null;
+    });
   }
 
   Future<void> _openForgotPassword() async {
@@ -168,61 +301,104 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
                   Semantics(
                     header: true,
                     child: Text(
-                      _isSignUp ? 'Create account' : 'Sign in',
+                      _verifyingSignUp
+                          ? 'Verify email'
+                          : (_isSignUp ? 'Create account' : 'Sign in'),
                       style: BwType.greeting(p.fg),
                     ),
                   ),
                   const SizedBox(height: BwSpace.s),
                   Text(
-                    _isSignUp
-                        ? 'Create an account with your email and password.'
-                        : 'Sign in with your email and password.',
+                    _verifyingSignUp
+                        ? 'Enter the code sent to $_pendingEmail.'
+                        : (_isSignUp
+                            ? 'Create an account with your email and password.'
+                            : 'Sign in with your email and password.'),
                     style: BwType.lead(p.fgMuted),
                   ),
                   const SizedBox(height: BwSpace.l),
-                  GlassCard(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        Text('Email', style: BwType.captionStrong(p.fgMuted)),
-                        const SizedBox(height: BwSpace.s),
-                        TextField(
-                          controller: _emailController,
-                          keyboardType: TextInputType.emailAddress,
-                          autocorrect: false,
-                          textInputAction: TextInputAction.next,
-                          style: BwType.body(p.fg),
-                          decoration: const InputDecoration(
-                            hintText: 'name@example.com',
+                  if (_verifyingSignUp) ...[
+                    GlassCard(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          Text('Email', style: BwType.captionStrong(p.fgMuted)),
+                          const SizedBox(height: BwSpace.xxs),
+                          Text(
+                            _pendingEmail,
+                            style: BwType.monoMeta(p.fgSecondary),
                           ),
-                        ),
-                        const SizedBox(height: BwSpace.m),
-                        Text('Password', style: BwType.captionStrong(p.fgMuted)),
-                        const SizedBox(height: BwSpace.s),
-                        TextField(
-                          controller: _passwordController,
-                          obscureText: true,
-                          textInputAction: TextInputAction.done,
-                          onSubmitted: (_) => _submit(),
-                          style: BwType.body(p.fg),
-                          decoration: const InputDecoration(
-                            hintText: 'At least 6 characters',
+                          const SizedBox(height: BwSpace.m),
+                          Text(
+                            'Verification code',
+                            style: BwType.captionStrong(p.fgMuted),
                           ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  if (!_isSignUp)
-                    Align(
-                      alignment: Alignment.centerRight,
-                      child: TextButton(
-                        onPressed: _busy ? null : _openForgotPassword,
-                        child: Text(
-                          'Forgot password?',
-                          style: BwType.captionStrong(p.fgMuted),
-                        ),
+                          const SizedBox(height: BwSpace.s),
+                          TextField(
+                            controller: _otpController,
+                            keyboardType: TextInputType.number,
+                            textInputAction: TextInputAction.done,
+                            onSubmitted: (_) => _verifySignUpCode(),
+                            inputFormatters: [
+                              FilteringTextInputFormatter.digitsOnly,
+                              LengthLimitingTextInputFormatter(8),
+                            ],
+                            style: BwType.monoMeta(p.fg).copyWith(fontSize: 18),
+                            decoration: const InputDecoration(
+                              hintText: '6 to 8 digit code',
+                            ),
+                          ),
+                        ],
                       ),
                     ),
+                  ] else ...[
+                    GlassCard(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          Text('Email', style: BwType.captionStrong(p.fgMuted)),
+                          const SizedBox(height: BwSpace.s),
+                          TextField(
+                            controller: _emailController,
+                            keyboardType: TextInputType.emailAddress,
+                            autocorrect: false,
+                            textInputAction: TextInputAction.next,
+                            style: BwType.body(p.fg),
+                            decoration: const InputDecoration(
+                              hintText: 'name@example.com',
+                            ),
+                          ),
+                          const SizedBox(height: BwSpace.m),
+                          Text(
+                            'Password',
+                            style: BwType.captionStrong(p.fgMuted),
+                          ),
+                          const SizedBox(height: BwSpace.s),
+                          TextField(
+                            controller: _passwordController,
+                            obscureText: true,
+                            textInputAction: TextInputAction.done,
+                            onSubmitted: (_) => _submit(),
+                            style: BwType.body(p.fg),
+                            decoration: const InputDecoration(
+                              hintText: 'At least 6 characters',
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    if (!_isSignUp)
+                      Align(
+                        alignment: Alignment.centerRight,
+                        child: TextButton(
+                          onPressed: _busy ? null : _openForgotPassword,
+                          child: Text(
+                            'Forgot password?',
+                            style: BwType.captionStrong(p.fgMuted),
+                          ),
+                        ),
+                      ),
+                  ],
                   if (_error != null) ...[
                     const SizedBox(height: BwSpace.m),
                     Semantics(
@@ -243,28 +419,53 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
                     ),
                   ],
                   const SizedBox(height: BwSpace.l),
-                  BwButton(
-                    label: _busy
-                        ? 'Please wait...'
-                        : (_isSignUp ? 'Create account' : 'Sign in'),
-                    onPressed: _busy ? null : _submit,
-                  ),
-                  const SizedBox(height: BwSpace.s),
-                  TextButton(
-                    onPressed: _busy
-                        ? null
-                        : () => setState(() {
-                              _isSignUp = !_isSignUp;
-                              _error = null;
-                              _info = null;
-                            }),
-                    child: Text(
-                      _isSignUp
-                          ? 'Already have an account? Sign in'
-                          : 'New here? Create an account',
-                      style: BwType.bodyStrong(p.fgMuted),
+                  if (_verifyingSignUp) ...[
+                    BwButton(
+                      label: _busy ? 'Verifying...' : 'Verify account',
+                      onPressed: _busy ? null : _verifySignUpCode,
                     ),
-                  ),
+                    const SizedBox(height: BwSpace.s),
+                    BwButton(
+                      label: _resendCooldown > 0
+                          ? 'Resend code (${_resendCooldown}s)'
+                          : 'Resend code',
+                      variant: BwButtonVariant.secondary,
+                      onPressed: (_busy || _resendCooldown > 0)
+                          ? null
+                          : _resendSignUpCode,
+                    ),
+                    const SizedBox(height: BwSpace.s),
+                    TextButton(
+                      onPressed: _busy ? null : _backToSignUpForm,
+                      child: Text(
+                        'Back',
+                        style: BwType.bodyStrong(p.fgMuted),
+                      ),
+                    ),
+                  ] else ...[
+                    BwButton(
+                      label: _busy
+                          ? 'Please wait...'
+                          : (_isSignUp ? 'Create account' : 'Sign in'),
+                      onPressed: _busy ? null : _submit,
+                    ),
+                    const SizedBox(height: BwSpace.s),
+                    TextButton(
+                      onPressed: _busy
+                          ? null
+                          : () => setState(() {
+                                _isSignUp = !_isSignUp;
+                                _error = null;
+                                _info = null;
+                              }),
+                      child: Text(
+                        _isSignUp
+                            ? 'Already have an account? Sign in'
+                            : 'New here? Create an account',
+                        style: BwType.bodyStrong(p.fgMuted),
+                      ),
+                    ),
+                  ],
                 ],
               ),
             ),
