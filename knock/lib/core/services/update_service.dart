@@ -281,6 +281,17 @@ class KnockUpdaterPlatform {
     }
   }
 
+  Future<String?> getUpdateCacheDir() async {
+    try {
+      final path = await _channel.invokeMethod<String>('getUpdateCacheDir');
+      return (path == null || path.trim().isEmpty) ? null : path.trim();
+    } on MissingPluginException {
+      return null;
+    } on PlatformException {
+      return null;
+    }
+  }
+
   Future<bool> installApk(String path) async {
     try {
       final ok = await _channel.invokeMethod<bool>('installApk', <String, String>{
@@ -290,7 +301,7 @@ class KnockUpdaterPlatform {
     } on MissingPluginException {
       return false;
     } on PlatformException {
-      return false;
+      rethrow;
     }
   }
 }
@@ -449,21 +460,50 @@ class KnockUpdateService {
     }
   }
 
+  Future<Directory> _resolveCacheDir() async {
+    final nativeDir = await _platform.getUpdateCacheDir();
+    if (nativeDir != null) {
+      final dir = Directory(nativeDir);
+      if (!await dir.exists()) {
+        await dir.create(recursive: true);
+      }
+      return dir;
+    }
+    return Directory.systemTemp;
+  }
+
+  Future<File> resolveCachedApkFile() async {
+    final dir = await _resolveCacheDir();
+    return File('${dir.path}${Platform.pathSeparator}$_apkFileName');
+  }
+
   File get cachedApkFile =>
       File('${Directory.systemTemp.path}${Platform.pathSeparator}$_apkFileName');
 
   /// Deletes any previously downloaded update APK cleanly.
   Future<void> cleanupCachedApk() async {
     try {
-      final f = cachedApkFile;
+      final dir = await _resolveCacheDir();
+      final f = File('${dir.path}${Platform.pathSeparator}$_apkFileName');
       if (await f.exists()) {
         await f.delete();
+      }
+      final part = File('${dir.path}${Platform.pathSeparator}$_apkFileName.part');
+      if (await part.exists()) {
+        await part.delete();
+      }
+    } catch (_) {}
+    try {
+      final fallback = cachedApkFile;
+      if (await fallback.exists()) {
+        await fallback.delete();
       }
     } catch (_) {}
   }
 
-  /// Streams [release.apkUrl] into `Directory.systemTemp/knock-update.apk`
-  /// following HTTPS redirects only on allowed GitHub hosts, verifying size.
+  /// Streams [release.apkUrl] into `cacheDir/updates/knock-update.apk`
+  /// (falling back to `Directory.systemTemp` in unit tests) using a `.part`
+  /// file renamed atomically after size verification.
   Future<File> downloadApk(
     UpdateRelease release, {
     required void Function(double progress) onProgress,
@@ -472,7 +512,9 @@ class KnockUpdateService {
       throw const FormatException('Blocked untrusted download URL.');
     }
 
-    final file = cachedApkFile;
+    final dir = await _resolveCacheDir();
+    final file = File('${dir.path}${Platform.pathSeparator}$_apkFileName');
+    final partFile = File('${dir.path}${Platform.pathSeparator}$_apkFileName.part');
     await cleanupCachedApk();
 
     final client = HttpClient()..connectionTimeout = UpdateConfig.requestTimeout;
@@ -511,7 +553,7 @@ class KnockUpdateService {
           ? release.apkSizeBytes
           : (response.contentLength > 0 ? response.contentLength : 0);
 
-      final sink = file.openWrite();
+      final sink = partFile.openWrite();
       var received = 0;
       var lastReportedPercent = -1;
       try {
@@ -531,11 +573,20 @@ class KnockUpdateService {
         await sink.close();
       }
 
-      final actualSize = await file.length();
+      final actualSize = await partFile.length();
+      if (actualSize == 0) {
+        await cleanupCachedApk();
+        throw const FormatException('Downloaded file was empty.');
+      }
       if (release.apkSizeBytes > 0 && actualSize != release.apkSizeBytes) {
         await cleanupCachedApk();
         throw const FormatException('Downloaded file size did not match.');
       }
+
+      if (await file.exists()) {
+        await file.delete();
+      }
+      await partFile.rename(file.path);
 
       onProgress(1.0);
       return file;

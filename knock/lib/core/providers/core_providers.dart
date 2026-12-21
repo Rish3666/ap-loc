@@ -235,18 +235,21 @@ final batteryExemptProvider =
 
 class ProfessorNotifier extends AsyncNotifier<Professor> {
   ProfessorRepository get _repo => ref.read(professorRepositoryProvider);
+  int _mutationSeq = 0;
 
   @override
   Future<Professor> build() => _repo.getMe();
 
   Future<void> refresh() async {
+    final seq = ++_mutationSeq;
     final updated = await _repo.getMe();
-    if (ref.mounted) {
+    if (ref.mounted && seq == _mutationSeq) {
       state = AsyncData<Professor>(updated);
     }
   }
 
   Future<void> setSharing(bool enabled) async {
+    final seq = ++_mutationSeq;
     final current = state.value;
     if (current != null) {
       // Optimistic instant UI update (no wait for Supabase network round-trip).
@@ -256,12 +259,13 @@ class ProfessorNotifier extends AsyncNotifier<Professor> {
     }
     await ref.read(appPrefsProvider.notifier).setSharingEnabled(enabled);
     final updated = await _repo.setSharing(enabled);
-    if (ref.mounted) {
+    if (ref.mounted && seq == _mutationSeq) {
       state = AsyncData<Professor>(updated);
     }
   }
 
   Future<void> setAvailability(Availability availability) async {
+    final seq = ++_mutationSeq;
     final current = state.value;
     if (current != null && current.availability != availability) {
       // Optimistic instant UI update so chip switching is buttery smooth.
@@ -270,7 +274,7 @@ class ProfessorNotifier extends AsyncNotifier<Professor> {
       );
     }
     final updated = await _repo.setAvailability(availability);
-    if (ref.mounted) {
+    if (ref.mounted && seq == _mutationSeq) {
       state = AsyncData<Professor>(updated);
     }
   }

@@ -34,7 +34,7 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
     if (_busy) return;
     final email = _emailController.text.trim().toLowerCase();
     if (!isValidWoxsenEmail(email)) {
-      setState(() => _error = 'Use your @woxsen.edu.in email address.');
+      setState(() => _error = 'Enter a valid faculty email address (@woxsen.edu.in).');
       return;
     }
 
@@ -85,7 +85,7 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
                   ),
                   const SizedBox(height: BwSpace.s),
                   Text(
-                    'Use your Woxsen faculty email (@woxsen.edu.in).',
+                    'Sign in with your email and password.',
                     style: BwType.lead(p.fgMuted),
                   ),
                   const SizedBox(height: BwSpace.l),

@@ -152,6 +152,7 @@ class SupabaseProfessorRepository implements ProfessorRepository {
   RoomLocalizer? _localizer;
   bool _localizerLoadAttempted = false;
   Timer? _scanTimer;
+  Timer? _availabilitySyncTimer;
   bool _scanning = false;
   LocatedRoom? _lastLocated;
   String? _lastScanFingerprint;
@@ -415,6 +416,8 @@ class SupabaseProfessorRepository implements ProfessorRepository {
   void dispose() {
     _scanTimer?.cancel();
     _scanTimer = null;
+    _availabilitySyncTimer?.cancel();
+    _availabilitySyncTimer = null;
   }
 
   @override
@@ -446,11 +449,18 @@ class SupabaseProfessorRepository implements ProfessorRepository {
   Future<Professor> setAvailability(Availability availability) async {
     await _store.setAvailability(availability);
     final prof = await _currentAsync();
+    _availabilitySyncTimer?.cancel();
     if (_uid != null) {
-      await _upsertRow(
-        isLive: prof.isSharing && !prof.isPaused,
-        location: _lastLocated,
-      );
+      _availabilitySyncTimer = Timer(const Duration(milliseconds: 350), () {
+        unawaited(() async {
+          final latest = await _currentAsync();
+          if (_uid == null) return;
+          await _upsertRow(
+            isLive: latest.isSharing && !latest.isPaused,
+            location: _lastLocated,
+          );
+        }());
+      });
     }
     return prof;
   }

@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -96,7 +97,9 @@ class _UpdateSheetContentState extends ConsumerState<_UpdateSheetContent> {
         return;
       }
 
-      await updater.cleanupCachedApk();
+      // Do NOT delete the cached APK immediately after launching the installer;
+      // Android's package installer reads it asynchronously. Stale APKs are
+      // cleaned up on app startup and before the next download.
       if (mounted) {
         Navigator.of(context).pop();
       }
@@ -105,6 +108,10 @@ class _UpdateSheetContentState extends ConsumerState<_UpdateSheetContent> {
       final detail = switch (e) {
         TimeoutException _ => 'Download timed out. Try again.',
         SocketException _ => 'No internet connection. Try again.',
+        PlatformException pe =>
+          pe.message?.trim().isNotEmpty == true
+              ? pe.message!.trim()
+              : 'Could not open the Android installer. Try again.',
         FormatException fe => fe.message,
         HttpException he => he.message,
         _ => 'Download failed. Check your connection and try again.',

@@ -51,9 +51,17 @@ class MainActivity : FlutterActivity() {
                     "openInstallSettings" -> {
                         result.success(openInstallSettings())
                     }
+                    "getUpdateCacheDir" -> {
+                        val dir = File(cacheDir, "updates").apply { mkdirs() }
+                        result.success(dir.absolutePath)
+                    }
                     "installApk" -> {
                         val path = call.argument<String>("path")
-                        result.success(if (path != null) installApk(path) else false)
+                        if (path == null) {
+                            result.error("MISSING_PATH", "APK path was null.", null)
+                        } else {
+                            installApk(path, result)
+                        }
                     }
                     else -> result.notImplemented()
                 }
@@ -90,31 +98,47 @@ class MainActivity : FlutterActivity() {
     }
 
     private fun openInstallSettings(): Boolean {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return false
-        val intent = Intent(
-            Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
-            Uri.parse("package:$packageName")
-        ).apply {
-            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        }
-        return tryStartActivity(intent)
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return true
+        val scoped = tryStartActivity(
+            Intent(
+                Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                Uri.fromParts("package", packageName, null)
+            ).apply {
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+        )
+        if (scoped) return true
+        // Fallback for OEM ROMs that reject the package-scoped URI.
+        return tryStartActivity(
+            Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES).apply {
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+        )
     }
 
-    private fun installApk(path: String): Boolean {
-        return try {
+    private fun installApk(path: String, result: MethodChannel.Result) {
+        try {
             val file = File(path)
-            if (!file.exists()) return false
+            if (!file.exists() || file.length() == 0L) {
+                result.error("APK_MISSING", "Downloaded APK file is missing or empty.", path)
+                return
+            }
             val authority = "$packageName.fileprovider"
             val apkUri = FileProvider.getUriForFile(this, authority, file)
             val intent = Intent(Intent.ACTION_VIEW).apply {
                 setDataAndType(apkUri, "application/vnd.android.package-archive")
-                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
             }
             startActivity(intent)
-            true
-        } catch (_: Throwable) {
-            false
+            result.success(true)
+        } catch (e: IllegalArgumentException) {
+            result.error("FILEPROVIDER_ERROR", "FileProvider rejected APK path: ${e.message}", path)
+        } catch (e: ActivityNotFoundException) {
+            result.error("NO_INSTALLER", "No Android package installer activity found.", e.message)
+        } catch (e: SecurityException) {
+            result.error("SECURITY_ERROR", "Permission denied opening installer: ${e.message}", e.message)
+        } catch (e: Throwable) {
+            result.error("INSTALL_ERROR", "Could not open installer: ${e.message}", path)
         }
     }
 

@@ -76,10 +76,9 @@ class _ProfessorAppState extends ConsumerState<ProfessorApp>
     final canInstall = await updater.platform.canInstallPackages();
     if (!canInstall) return;
     _pendingInstall = false;
-    final apk = updater.cachedApkFile;
+    final apk = await updater.resolveCachedApkFile();
     if (await apk.exists()) {
       await updater.platform.installApk(apk.path);
-      await updater.cleanupCachedApk();
     }
   }
 
