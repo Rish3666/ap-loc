@@ -5,7 +5,7 @@ import '../../core/core.dart';
 import 'profile_setup_screen.dart';
 
 /// Streamlined 2-screen onboarding for **Knock**:
-/// 1. Set up your profile (name, department, `@woxsen.edu.in` email, optional title)
+/// 1. Set up your profile (name, department, email, optional title)
 /// 2. Combined consent & permissions explanation
 class OnboardingScreen extends ConsumerStatefulWidget {
   const OnboardingScreen({
@@ -52,14 +52,16 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
     // Ensure a valid email is present in appPrefsProvider before flipping
     // onboardingDone, otherwise _ProfessorRootGate keeps showing onboarding.
     final prefs = ref.read(appPrefsProvider);
-    if (!isValidWoxsenEmail(prefs.profileEmail)) {
+    if (!isValidEmail(prefs.profileEmail)) {
       final authEmail =
           ref.read(supabaseClientProvider)?.auth.currentUser?.email?.trim();
       final storeEmail = ref.read(preferencesStoreProvider).profileEmail.trim();
       final fallbackEmail = (authEmail != null && authEmail.isNotEmpty)
           ? authEmail
-          : (storeEmail.isNotEmpty ? storeEmail : 'demo@woxsen.edu.in');
-      await ref.read(appPrefsProvider.notifier).setProfileEmail(fallbackEmail);
+          : storeEmail;
+      if (fallbackEmail.isNotEmpty) {
+        await ref.read(appPrefsProvider.notifier).setProfileEmail(fallbackEmail);
+      }
     }
     await ref.read(appPrefsProvider.notifier).completeOnboarding();
     if (!mounted) return;

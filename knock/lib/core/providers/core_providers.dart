@@ -101,7 +101,7 @@ class AppPrefsState {
   bool get hasProfile =>
       profileName.trim().isNotEmpty &&
       profileDepartment.trim().isNotEmpty &&
-      isValidWoxsenEmail(profileEmail);
+      isValidEmail(profileEmail);
 
   AppPrefsState copyWith({
     bool? consentAccepted,

@@ -10,15 +10,16 @@ import '../theme/bw_theme.dart';
 // Validation helpers
 // -----------------------------------------------------------------------------
 
-bool isValidWoxsenEmail(String email) {
+final RegExp _kStandardEmailRegex = RegExp(r'^[^\s@]+@[^\s@]+\.[^\s@]+$');
+
+bool isValidEmail(String email) {
   final normalized = email.trim().toLowerCase();
-  if (!normalized.endsWith('@woxsen.edu.in')) return false;
-  final local = normalized.substring(
-    0,
-    normalized.length - '@woxsen.edu.in'.length,
-  );
-  return local.isNotEmpty && !local.contains(' ');
+  if (normalized.isEmpty) return false;
+  return _kStandardEmailRegex.hasMatch(normalized);
 }
+
+/// Kept as a thin alias so older callers/tests continue to compile.
+bool isValidWoxsenEmail(String email) => isValidEmail(email);
 
 String formatProfessorDisplayName(String title, String fullName) {
   final t = title.trim();
@@ -349,7 +350,7 @@ class PreferencesStore {
   bool get hasProfile =>
       profileName.trim().isNotEmpty &&
       profileDepartment.trim().isNotEmpty &&
-      isValidWoxsenEmail(profileEmail);
+      isValidEmail(profileEmail);
 
   Availability get availability {
     final raw = _getInt(keyAvailability, fallback: Availability.free.index);

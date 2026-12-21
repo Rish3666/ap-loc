@@ -230,4 +230,33 @@ void main() {
       expect(find.byKey(overlayKey), findsNothing);
     });
   });
+
+  group('Email validation', () {
+    test('accepts standard emails including Gmail and Woxsen', () {
+      expect(isValidEmail('faculty@woxsen.edu.in'), isTrue);
+      expect(isValidEmail('professor.name@gmail.com'), isTrue);
+      expect(isValidEmail('  User+tag@Sub.Domain.Org  '), isTrue);
+      expect(isValidWoxsenEmail('professor@gmail.com'), isTrue);
+    });
+
+    test('rejects invalid email formats', () {
+      expect(isValidEmail(''), isFalse);
+      expect(isValidEmail('not-an-email'), isFalse);
+      expect(isValidEmail('missing@tld'), isFalse);
+      expect(isValidEmail('has space@gmail.com'), isFalse);
+      expect(isValidEmail('@gmail.com'), isFalse);
+    });
+
+    test('hasProfile accepts Gmail addresses', () async {
+      final store = PreferencesStore.inMemory();
+      await store.setProfile(
+        title: 'Dr.',
+        fullName: 'Farhan Ansari',
+        department: 'CSE',
+        email: 'farhan@gmail.com',
+      );
+      expect(store.hasProfile, isTrue);
+      expect(AppPrefsState.fromStore(store).hasProfile, isTrue);
+    });
+  });
 }
