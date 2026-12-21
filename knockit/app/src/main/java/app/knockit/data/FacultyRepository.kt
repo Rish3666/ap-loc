@@ -32,6 +32,9 @@ class FacultyRepository(
     private val _lastSyncEpochMs = MutableStateFlow<Long?>(null)
     val lastSyncEpochMs: StateFlow<Long?> = _lastSyncEpochMs.asStateFlow()
 
+    private val _lastSeenLocations = MutableStateFlow<Map<String, LastSeenLocation>>(emptyMap())
+    val lastSeenLocations: StateFlow<Map<String, LastSeenLocation>> = _lastSeenLocations.asStateFlow()
+
     private var streamJob: Job? = null
     private var pollJob: Job? = null
     private var started = false
@@ -42,10 +45,15 @@ class FacultyRepository(
 
         // Warm immediately from last local snapshot for instant cold-start rendering.
         settingsStore?.let { store ->
+            val savedLastSeen = store.loadLastSeenLocations()
+            if (savedLastSeen.isNotEmpty()) {
+                _lastSeenLocations.value = savedLastSeen
+            }
             val cached = store.loadCachedLocations()
             if (cached.isNotEmpty() && _locations.value.isEmpty()) {
                 _locations.value = cached
                 _lastSyncEpochMs.value = store.cachedLocationsEpochMs
+                recordLastSeenBatch(cached)
             }
         }
 
@@ -70,6 +78,7 @@ class FacultyRepository(
             val now = System.currentTimeMillis()
             _locations.value = rows
             _lastSyncEpochMs.value = now
+            recordLastSeenBatch(rows)
             settingsStore?.saveCachedLocations(rows, now)
             if (_connectionState.value == ConnectionState.OFFLINE) {
                 _connectionState.value = ConnectionState.CONNECTING
@@ -120,6 +129,7 @@ class FacultyRepository(
     }
 
     private fun upsert(record: FacultyLocation, nowMs: Long) {
+        recordLastSeenBatch(listOf(record))
         val next = _locations.updateAndGet { current ->
             (current.filterNot { it.facultyId == record.facultyId } + record)
                 .sortedByDescending { it.updatedAtEpochMs }
@@ -127,6 +137,28 @@ class FacultyRepository(
         _lastSyncEpochMs.value = nowMs
         _connectionState.value = ConnectionState.LIVE
         settingsStore?.saveCachedLocations(next, nowMs)
+    }
+
+    private fun recordLastSeenBatch(records: List<FacultyLocation>) {
+        var changed = false
+        val updated = _lastSeenLocations.updateAndGet { current ->
+            var mutable: MutableMap<String, LastSeenLocation>? = null
+            for (record in records) {
+                val candidate = LastSeenLocation.from(record) ?: continue
+                val existing = (mutable ?: current)[candidate.facultyId]
+                val isNewerOrEqual = existing == null ||
+                    candidate.updatedAtEpochMs >= existing.updatedAtEpochMs
+                if (isNewerOrEqual && existing != candidate) {
+                    val map = mutable ?: current.toMutableMap().also { mutable = it }
+                    map[candidate.facultyId] = candidate
+                    changed = true
+                }
+            }
+            mutable ?: current
+        }
+        if (changed) {
+            settingsStore?.saveLastSeenLocations(updated)
+        }
     }
 
     fun stop() {

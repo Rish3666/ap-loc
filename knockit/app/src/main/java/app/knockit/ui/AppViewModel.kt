@@ -11,6 +11,7 @@ import app.knockit.data.FacultyFiltering
 import app.knockit.data.FacultyLocation
 import app.knockit.data.FacultyRepository
 import app.knockit.data.FloorFilter
+import app.knockit.data.LastSeenLocation
 import app.knockit.data.PreviewData
 import app.knockit.data.SettingsStore
 import app.knockit.data.SupabaseRealtimeClient
@@ -37,6 +38,7 @@ import java.io.File
 data class KnockitUiState(
     val locations: List<FacultyLocation> = emptyList(),
     val filteredLocations: List<FacultyLocation> = emptyList(),
+    val lastSeenLocations: Map<String, LastSeenLocation> = emptyMap(),
     val totalLiveCount: Int = 0,
     val pinnedIds: Set<String> = emptySet(),
     val searchQuery: String = "",
@@ -84,6 +86,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     val uiState: StateFlow<KnockitUiState> = _uiState.asStateFlow()
 
     private var repoLocations: List<FacultyLocation> = emptyList()
+    private var repoLastSeenLocations: Map<String, LastSeenLocation> = emptyMap()
     private var repoConnection: ConnectionState = ConnectionState.CONNECTING
     private var repoLastSyncMs: Long? = null
     private var downloadJob: Job? = null
@@ -115,6 +118,12 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch {
             repository.lastSyncEpochMs.collect { ts ->
                 repoLastSyncMs = ts
+                recomputeLocationsState()
+            }
+        }
+        viewModelScope.launch {
+            repository.lastSeenLocations.collect { lastSeen ->
+                repoLastSeenLocations = lastSeen
                 recomputeLocationsState()
             }
         }
@@ -162,6 +171,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
             current.copy(
                 locations = effectiveLocations,
                 filteredLocations = filtered,
+                lastSeenLocations = if (current.isPreview) emptyMap() else repoLastSeenLocations,
                 totalLiveCount = effectiveLocations.count { it.isLive },
                 connectionState = effectiveConnection,
                 lastSyncEpochMs = if (current.isPreview) current.lastSyncEpochMs ?: now else repoLastSyncMs,

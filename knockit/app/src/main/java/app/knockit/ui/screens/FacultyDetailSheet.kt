@@ -45,6 +45,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.knockit.data.FacultyLocation
+import app.knockit.data.LastSeenLocation
 import app.knockit.ui.components.GlassButton
 import app.knockit.ui.components.GlassButtonStyle
 import app.knockit.ui.components.KnockitSheet
@@ -68,6 +69,7 @@ private val ClockFormatter: DateTimeFormatter = DateTimeFormatter.ofPattern("HH:
 @Composable
 fun FacultyDetailSheet(
     faculty: FacultyLocation?,
+    lastSeen: LastSeenLocation? = null,
     isPinned: Boolean,
     nowMs: Long,
     isPreview: Boolean = false,
@@ -236,6 +238,44 @@ fun FacultyDetailSheet(
                         color = p.inkSoft,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
+                    )
+                }
+
+                if (!shown.hasLocation && lastSeen != null) {
+                    HorizontalDivider(
+                        color = p.inkFaint,
+                        thickness = 0.75.dp,
+                        modifier = Modifier.padding(vertical = 4.dp),
+                    )
+                    Text(
+                        text = "LAST LOCATION",
+                        style = Knockit.type.micro,
+                        color = p.inkSoft,
+                    )
+                    Text(
+                        text = lastSeen.room,
+                        style = Knockit.type.bodyStrong,
+                        color = p.ink,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    val lastSeenClock = lastSeen.updatedAtEpochMs.takeIf { it > 0L }?.let { ms ->
+                        runCatching {
+                            ClockFormatter.format(Instant.ofEpochMilli(ms).atZone(ZoneId.systemDefault()))
+                        }.getOrNull()
+                    }
+                    val lastSeenTimeText = buildString {
+                        append("Last seen ")
+                        append(lastSeen.freshnessLabel(nowMs))
+                        if (lastSeenClock != null) {
+                            append(" · ")
+                            append(lastSeenClock)
+                        }
+                    }
+                    Text(
+                        text = "${lastSeen.wayfindingLine} · $lastSeenTimeText",
+                        style = Knockit.type.caption,
+                        color = p.inkSoft,
                     )
                 }
 

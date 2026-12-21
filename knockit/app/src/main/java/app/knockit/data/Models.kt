@@ -99,6 +99,63 @@ data class FacultyLocation(
     }
 }
 
+/**
+ * Local-only record of a professor's last real observed room so students can
+ * still see where they were last when location sharing is hidden or paused.
+ * Never populated with fake or placeholder data.
+ */
+@Serializable
+data class LastSeenLocation(
+    val facultyId: String,
+    val building: String? = null,
+    val floor: String? = null,
+    val room: String,
+    val confidence: Double = 0.0,
+    val updatedAt: String = "",
+) {
+    val updatedAtEpochMs: Long
+        get() = FacultyLocation.parseIsoEpochMs(updatedAt)
+
+    val wayfindingLine: String
+        get() {
+            val cleanBuilding = building?.trim()?.takeIf { it.isNotEmpty() }
+            val cleanFloor = floor?.trim()?.takeIf { it.isNotEmpty() }?.let { CampusRoomCatalog.formatFloorLabel(it) }
+            return when {
+                cleanBuilding != null && cleanFloor != null -> "$cleanBuilding · $cleanFloor"
+                cleanBuilding != null -> cleanBuilding
+                cleanFloor != null -> cleanFloor
+                else -> "Campus"
+            }
+        }
+
+    fun freshnessLabel(nowMs: Long = System.currentTimeMillis()): String {
+        val ts = updatedAtEpochMs
+        if (ts <= 0L) return "Previously"
+        val deltaSec = ((nowMs - ts).coerceAtLeast(0L)) / 1000L
+        return when {
+            deltaSec < 5L -> "Just now"
+            deltaSec < 60L -> "${deltaSec}s ago"
+            deltaSec < 3600L -> "${deltaSec / 60L}m ago"
+            deltaSec < 86_400L -> "${deltaSec / 3600L}h ago"
+            else -> "${deltaSec / 86_400L}d ago"
+        }
+    }
+
+    companion object {
+        fun from(location: FacultyLocation): LastSeenLocation? {
+            val room = location.room?.trim()?.takeIf { it.isNotEmpty() } ?: return null
+            return LastSeenLocation(
+                facultyId = location.facultyId,
+                building = location.building?.trim()?.takeIf { it.isNotEmpty() },
+                floor = location.floor?.trim()?.takeIf { it.isNotEmpty() },
+                room = room,
+                confidence = location.confidence.coerceIn(0.0, 1.0),
+                updatedAt = location.updatedAt,
+            )
+        }
+    }
+}
+
 enum class FloorFilter(
     val label: String,
     val shortLabel: String,

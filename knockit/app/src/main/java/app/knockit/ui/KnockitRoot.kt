@@ -294,6 +294,11 @@ fun KnockitRoot(
                 // Draggable iOS-style professor detail sheet.
                 FacultyDetailSheet(
                     faculty = state.selectedFaculty,
+                    lastSeen = if (state.isPreview) {
+                        null
+                    } else {
+                        state.selectedFaculty?.let { state.lastSeenLocations[it.facultyId] }
+                    },
                     isPinned = state.selectedFaculty?.facultyId in state.pinnedIds,
                     nowMs = state.nowMs,
                     isPreview = state.isPreview,

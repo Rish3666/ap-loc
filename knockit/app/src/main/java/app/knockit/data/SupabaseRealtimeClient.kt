@@ -66,6 +66,17 @@ object SupabaseJsonParser {
     fun encodeFacultyList(items: List<FacultyLocation>): String =
         json.encodeToString(items)
 
+    fun parseLastSeenMap(raw: String): Map<String, LastSeenLocation> {
+        if (raw.isBlank()) return emptyMap()
+        return runCatching {
+            json.decodeFromString<Map<String, LastSeenLocation>>(raw)
+                .filter { (k, v) -> k.isNotBlank() && v.room.isNotBlank() }
+        }.getOrDefault(emptyMap())
+    }
+
+    fun encodeLastSeenMap(items: Map<String, LastSeenLocation>): String =
+        json.encodeToString(items)
+
     /**
      * Parses a Supabase Phoenix Realtime WebSocket frame into a [RealtimeEvent].
      * Supports both `payload.data.{type,record,old_record}` (Realtime v2) and

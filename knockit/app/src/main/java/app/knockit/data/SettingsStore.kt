@@ -62,6 +62,18 @@ class SettingsStore(context: Context) {
             .apply()
     }
 
+    fun loadLastSeenLocations(): Map<String, LastSeenLocation> {
+        val raw = prefs.getString(KEY_LAST_SEEN_LOCATIONS, null) ?: return emptyMap()
+        return SupabaseJsonParser.parseLastSeenMap(raw)
+    }
+
+    fun saveLastSeenLocations(items: Map<String, LastSeenLocation>) {
+        val encoded = SupabaseJsonParser.encodeLastSeenMap(items)
+        prefs.edit()
+            .putString(KEY_LAST_SEEN_LOCATIONS, encoded)
+            .apply()
+    }
+
     companion object {
         private const val PREFS_NAME = "knockit_settings"
         private const val KEY_THEME_MODE = "theme_mode"
@@ -70,5 +82,6 @@ class SettingsStore(context: Context) {
         private const val KEY_DISMISSED_UPDATE_TAG = "dismissed_update_tag"
         private const val KEY_CACHED_LOCATIONS = "cached_locations_json"
         private const val KEY_CACHED_TS = "cached_locations_ts"
+        private const val KEY_LAST_SEEN_LOCATIONS = "last_seen_locations_json"
     }
 }
