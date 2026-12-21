@@ -220,7 +220,7 @@ fun LiveScreen(
                             EmptyGlassState(
                                 icon = Icons.Rounded.LocationOff,
                                 title = "No professors live yet",
-                                subtitle = "Locations appear here automatically as faculty come online in Law-block.",
+                                subtitle = "Locations appear here automatically as faculty come online in Law-block or New-block.",
                                 actionLabel = if (!isPreview) "Show preview" else null,
                                 actionIcon = if (!isPreview) Icons.Rounded.Visibility else null,
                                 onAction = if (!isPreview) onEnablePreview else null,

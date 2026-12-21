@@ -182,7 +182,7 @@ fun SettingsScreen(
                                     color = p.ink,
                                 )
                                 Text(
-                                    text = if (isPreview) "Showing sample Law-block data" else "Realtime · $syncTimestamp",
+                                    text = if (isPreview) "Showing sample campus data" else "Realtime · $syncTimestamp",
                                     style = Knockit.type.mono.copy(fontSize = Knockit.type.caption.fontSize),
                                     color = p.inkSoft,
                                 )
@@ -200,7 +200,7 @@ fun SettingsScreen(
                         HorizontalDivider(color = p.inkFaint, thickness = 0.7.dp)
 
                         GlassToggleRow(
-                            title = "Preview Law-block",
+                            title = "Preview campus",
                             subtitle = "Show realistic sample faculty across all 5 floors",
                             checked = isPreview,
                             onCheckedChange = onSetPreviewEnabled,
@@ -308,7 +308,9 @@ fun SettingsScreen(
                             color = p.ink,
                         )
                         Text(
-                            text = "${CampusRoomCatalog.BUILDING_NAME} · ${CampusRoomCatalog.floors.size} Floors · ${CampusRoomCatalog.totalRooms} Rooms",
+                            text = CampusRoomCatalog.buildings.joinToString(" · ") { building ->
+                                "${building.name} · ${building.floors.size} Floors · ${building.totalRooms} Rooms"
+                            },
                             style = Knockit.type.mono.copy(fontSize = Knockit.type.caption.fontSize),
                             color = p.inkSoft,
                         )

@@ -236,9 +236,12 @@ class _ProfessorRootGateState extends ConsumerState<_ProfessorRootGate> {
   @override
   Widget build(BuildContext context) {
     final client = ref.watch(supabaseClientProvider);
-    // Strict auth gate: when Supabase is active, require a live session before
-    // allowing access to Onboarding/Profile Setup or Home.
-    final signedIn = client == null || client.auth.currentSession != null;
+    // Allow access when Supabase is off, when a live Supabase session exists,
+    // or after the local demo sign-in. The demo sign-in skips all verification.
+    ref.watch(appPrefsProvider);
+    final demo = ref.watch(preferencesStoreProvider).demoSignedIn;
+    final signedIn =
+        client == null || client.auth.currentSession != null || demo;
     if (!signedIn) {
       return AuroraBackground(
         child: AuthScreen(

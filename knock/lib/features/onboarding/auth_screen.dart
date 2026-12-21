@@ -1,10 +1,10 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../core/core.dart';
 
-/// Email + Password sign-in / sign-up screen restricted to `@woxsen.edu.in`.
+/// Demo sign-in screen. No network call and no verification step: tapping
+/// "Sign in" opens the app directly with a local demo session.
 class AuthScreen extends ConsumerStatefulWidget {
   const AuthScreen({
     super.key,
@@ -18,12 +18,10 @@ class AuthScreen extends ConsumerStatefulWidget {
 }
 
 class _AuthScreenState extends ConsumerState<AuthScreen> {
-  final _emailController = TextEditingController();
-  final _passwordController = TextEditingController();
-  bool _isSignUp = false;
+  final _emailController = TextEditingController(text: 'demo@woxsen.edu.in');
+  final _passwordController = TextEditingController(text: 'demo1234');
   bool _busy = false;
   String? _error;
-  String? _info;
 
   @override
   void dispose() {
@@ -34,69 +32,23 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
 
   Future<void> _submit() async {
     if (_busy) return;
-    final client = ref.read(supabaseClientProvider);
-    if (client == null) {
-      setState(() => _error = 'Supabase is not initialized.');
-      return;
-    }
-
     final email = _emailController.text.trim().toLowerCase();
-    final password = _passwordController.text;
-
     if (!isValidWoxsenEmail(email)) {
       setState(() => _error = 'Use your @woxsen.edu.in email address.');
-      return;
-    }
-    if (password.length < 6) {
-      setState(() => _error = 'Password must be at least 6 characters.');
       return;
     }
 
     setState(() {
       _busy = true;
       _error = null;
-      _info = null;
     });
 
-    try {
-      if (_isSignUp) {
-        final res = await client.auth.signUp(
-          email: email,
-          password: password,
-        );
-        if (!mounted) return;
-        if (res.session != null) {
-          await ref.read(professorProvider.notifier).refresh();
-          widget.onAuthenticated();
-        } else {
-          setState(() {
-            _busy = false;
-            _info = 'Account created. Check your Woxsen email to verify, then sign in.';
-            _isSignUp = false;
-          });
-        }
-      } else {
-        await client.auth.signInWithPassword(
-          email: email,
-          password: password,
-        );
-        if (!mounted) return;
-        await ref.read(professorProvider.notifier).refresh();
-        widget.onAuthenticated();
-      }
-    } on AuthException catch (e) {
-      if (!mounted) return;
-      setState(() {
-        _busy = false;
-        _error = e.message;
-      });
-    } catch (_) {
-      if (!mounted) return;
-      setState(() {
-        _busy = false;
-        _error = 'Could not reach Supabase. Check your connection and try again.';
-      });
-    }
+    final store = ref.read(preferencesStoreProvider);
+    await store.setProfileEmail(email);
+    await store.setDemoSignedIn(true);
+    await ref.read(professorProvider.notifier).refresh();
+    if (!mounted) return;
+    widget.onAuthenticated();
   }
 
   @override
@@ -129,10 +81,7 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
                   const SizedBox(height: BwSpace.l),
                   Semantics(
                     header: true,
-                    child: Text(
-                      _isSignUp ? 'Create account' : 'Sign in',
-                      style: BwType.greeting(p.fg),
-                    ),
+                    child: Text('Sign in', style: BwType.greeting(p.fg)),
                   ),
                   const SizedBox(height: BwSpace.s),
                   Text(
@@ -166,7 +115,7 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
                           onSubmitted: (_) => _submit(),
                           style: BwType.body(p.fg),
                           decoration: const InputDecoration(
-                            hintText: 'At least 6 characters',
+                            hintText: 'Any password',
                           ),
                         ),
                       ],
@@ -183,36 +132,16 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
                       ),
                     ),
                   ],
-                  if (_info != null) ...[
-                    const SizedBox(height: BwSpace.m),
-                    GlassCard(
-                      radius: BwRadius.control,
-                      padding: const EdgeInsets.all(BwSpace.m),
-                      child: Text(_info!, style: BwType.body(p.fgSecondary)),
-                    ),
-                  ],
                   const SizedBox(height: BwSpace.l),
                   BwButton(
-                    label: _busy
-                        ? 'Please wait...'
-                        : (_isSignUp ? 'Create account' : 'Sign in'),
+                    label: _busy ? 'Please wait...' : 'Sign in',
                     onPressed: _busy ? null : _submit,
                   ),
                   const SizedBox(height: BwSpace.s),
-                  TextButton(
-                    onPressed: _busy
-                        ? null
-                        : () => setState(() {
-                              _isSignUp = !_isSignUp;
-                              _error = null;
-                              _info = null;
-                            }),
-                    child: Text(
-                      _isSignUp
-                          ? 'Already have an account? Sign in'
-                          : 'New here? Create a Woxsen account',
-                      style: BwType.bodyStrong(p.fgMuted),
-                    ),
+                  Text(
+                    'Demo sign-in for testing. No account check.',
+                    textAlign: TextAlign.center,
+                    style: BwType.body(p.fgMuted),
                   ),
                 ],
               ),

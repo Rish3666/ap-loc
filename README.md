@@ -40,7 +40,7 @@ Multi-floor indoor professor locator built on existing campus Wi-Fi BSSID/RSSI t
 - Native Kotlin student app (`app.knockit`) with a liquid-glass design system (Haze blur, OLED Dark + Morning Glass Light + System themes).
 - Live professor feed over Supabase Realtime Phoenix WebSocket (`postgres_changes`), plus preview mode, search, floor capsules (`G`, `1`–`4`), and pinning.
 - Supports the live nullable `building` / `floor` / `room` schema plus `availability` badges and optional `note`; renders `Location hidden` / `Offline` cleanly.
-- 34-room Law-block catalog, in-app GitHub Releases updater (`knockit-v*`), and permanent release-keystore signing from `v0.0.3+`.
+- Room catalog and Floor Explorer cover both **Law-block** (34 rooms) and **New-block** (39 rooms) across floors `0`–`4`, with a building selector; in-app GitHub Releases updater (`knockit-v*`) and permanent release-keystore signing from `v0.0.3+`.
 
 ## Supabase Architecture (Direct PostgREST, No Separate Backend)
 

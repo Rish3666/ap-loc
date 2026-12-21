@@ -233,6 +233,21 @@ class SupabaseParsingTest {
     }
 
     @Test
+    fun campusRoomCatalog_includesNewBlockWith39Rooms() {
+        assertEquals(2, CampusRoomCatalog.buildings.size)
+        val newBlock = CampusRoomCatalog.building("new-block")
+        assertNotNull(newBlock)
+        assertEquals("New-block", newBlock!!.name)
+        assertEquals(5, newBlock.floors.size)
+        assertEquals(39, newBlock.totalRooms)
+        assertEquals(listOf("0", "1", "2", "3", "4"), newBlock.floors.map { it.code })
+        assertTrue(CampusRoomCatalog.roomsForFloor("2", "New-block").contains("Mac Lab"))
+        assertTrue(CampusRoomCatalog.roomsForFloor("4", "New-block").contains("F-411 (SOT Office)"))
+        assertEquals("New-block", CampusRoomCatalog.normalizeBuilding("NEW-BLOCK"))
+        assertTrue(CampusRoomCatalog.floorsFor("New-block").isNotEmpty())
+    }
+
+    @Test
     fun campusRoomCatalog_coversAll34RoomsAcross5Floors() {
         assertEquals(5, CampusRoomCatalog.floors.size)
         assertEquals(34, CampusRoomCatalog.totalRooms)

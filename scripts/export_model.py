@@ -55,6 +55,12 @@ DISPLAY_ROOM_OVERRIDES: dict[str, str] = {
     "administration & examination department (e-014)": (
         "Administration & Examination Department (E-014)"
     ),
+    # New-block display names (case-only normalization keeps raw wording).
+    "environment lab surveying lab": "Environment Lab Surveying Lab",
+    "staff room (2nd floor)": "Staff Room (2nd Floor)",
+    "x-gen innovation lab": "X-Gen Innovation Lab",
+    "faculty hall (3rd floor)": "Faculty Hall (3rd Floor)",
+    "f-411 (sot office)": "F-411 (SOT Office)",
 }
 
 
@@ -62,6 +68,8 @@ def normalize_building(raw: str) -> str:
     clean = raw.strip()
     if clean.lower() == "law-block":
         return "Law-block"
+    if clean.lower() == "new-block":
+        return "New-block"
     return clean
 
 

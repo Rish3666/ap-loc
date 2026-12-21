@@ -62,6 +62,7 @@ import app.knockit.ui.components.KnockitHeaderHeight
 import app.knockit.ui.components.KnockitMotion
 import app.knockit.ui.components.KnockitNavBarClearance
 import app.knockit.ui.components.SectionLabel
+import app.knockit.ui.components.SegmentedGlassStrip
 import app.knockit.ui.components.StaggerHost
 import app.knockit.ui.components.StatusDot
 import app.knockit.ui.components.StatusPill
@@ -74,8 +75,9 @@ import app.knockit.ui.theme.Knockit
 import app.knockit.ui.theme.KnockitRadius
 
 /**
- * Minimal Law-block Floor Explorer (`Ground / 0`, `1`, `2`, `3`, `4`) displaying all 34 mapped
- * rooms inside spring-animated frosted glass accordions with live professor occupancy indicators.
+ * Campus Floor Explorer for Law-block (34 rooms) and New-block (39 rooms) across floors `0`-`4`.
+ * A glass building selector switches blocks; floors expand into spring-animated frosted glass
+ * accordions with live professor occupancy indicators.
  */
 @Composable
 fun FloorsScreen(
@@ -90,12 +92,23 @@ fun FloorsScreen(
 ) {
     val statusBarTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
     val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
-    val floors = CampusRoomCatalog.floors
 
-    // Group live faculty with known floors by normalized floor code.
-    val liveByFloor = remember(locations) {
+    var selectedBuildingName by rememberSaveable {
+        mutableStateOf(CampusRoomCatalog.BUILDING_NAME)
+    }
+    val selectedBuilding = CampusRoomCatalog.building(selectedBuildingName)
+        ?: CampusRoomCatalog.buildings.first()
+    val floors = selectedBuilding.floors
+    val canonicalBuilding = CampusRoomCatalog.normalizeBuilding(selectedBuilding.name)
+
+    // Group live faculty in the selected block by normalized floor code.
+    val liveByFloor = remember(locations, canonicalBuilding) {
         locations
-            .filter { it.isLive && !it.floor.isNullOrBlank() }
+            .filter {
+                it.isLive &&
+                    !it.floor.isNullOrBlank() &&
+                    CampusRoomCatalog.normalizeBuilding(it.building) == canonicalBuilding
+            }
             .groupBy { normalizeFloorCode(it.floor) }
             .mapValues { (_, list) ->
                 list.sortedWith(
@@ -107,7 +120,8 @@ fun FloorsScreen(
     }
 
     // Open the first floor with live faculty on initial load, or Ground ("0") if empty.
-    var expandedCodes by rememberSaveable {
+    // Re-evaluates when the selected building changes.
+    var expandedCodes by rememberSaveable(selectedBuilding.name) {
         val defaultOpen = floors.firstOrNull { !liveByFloor[it.code].isNullOrEmpty() }?.code
             ?: floors.firstOrNull()?.code
             ?: "0"
@@ -132,19 +146,30 @@ fun FloorsScreen(
                 FloorsHeroCard(
                     totalLive = totalLive,
                     totalFloors = floors.size,
-                    totalRooms = CampusRoomCatalog.totalRooms,
+                    totalRooms = selectedBuilding.totalRooms,
                     isPreview = isPreview,
                     modifier = Modifier.staggeredReveal(0),
                 )
             }
 
+            item(key = "building_selector") {
+                SegmentedGlassStrip(
+                    options = CampusRoomCatalog.buildings,
+                    selected = selectedBuilding,
+                    label = { building -> building.name },
+                    onSelect = { building -> selectedBuildingName = building.name },
+                    height = 46.dp,
+                    modifier = Modifier.staggeredReveal(1),
+                )
+            }
+
             item(key = "floors_section_label") {
                 SectionLabel(
-                    text = "${CampusRoomCatalog.BUILDING_NAME} Directory",
-                    trailing = "${CampusRoomCatalog.totalRooms} rooms",
+                    text = "${selectedBuilding.name} Directory",
+                    trailing = "${selectedBuilding.totalRooms} rooms",
                     modifier = Modifier
                         .padding(top = 6.dp)
-                        .staggeredReveal(1),
+                        .staggeredReveal(2),
                 )
             }
 
@@ -168,7 +193,7 @@ fun FloorsScreen(
                         }
                     },
                     onFacultyClick = onFacultyClick,
-                    modifier = Modifier.staggeredReveal(index + 2),
+                    modifier = Modifier.staggeredReveal(index + 3),
                 )
             }
         }
@@ -600,8 +625,8 @@ private fun roomMatches(facultyRoom: String?, catalogRoom: String): Boolean {
     if (a.isEmpty() || b.isEmpty()) return false
     if (a == b) return true
     if (a.contains(b) || b.contains(a)) return true
-    // Match short room code tokens like "e-008", "201", "306".
-    val codeRegex = Regex("""e-\d{3}|\b[2-4]\d{2}\b""")
+    // Match short room code tokens like "e-008", "f-104", "201", "306".
+    val codeRegex = Regex("""(?:e|f)-\d{3}|\b[2-4]\d{2}\b""")
     val codeA = codeRegex.find(a)?.value
     val codeB = codeRegex.find(b)?.value
     return codeA != null && codeA == codeB

@@ -158,7 +158,13 @@ class SupabaseProfessorRepository implements ProfessorRepository {
   DateTime? _lastUpsertAt;
   final List<ScanResult> _recentScans = <ScanResult>[];
 
-  String? get _uid => _client.auth.currentUser?.id;
+  String? get _uid {
+    final authUid = _client.auth.currentUser?.id;
+    if (authUid != null) return authUid;
+    // Demo sign-in has no Supabase session. Use a local id so locating still
+    // runs; database writes fail silently under RLS.
+    return _store.demoSignedIn ? 'demo-professor' : null;
+  }
 
   List<ScanResult> get recentScans => List<ScanResult>.unmodifiable(_recentScans);
 

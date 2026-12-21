@@ -145,13 +145,23 @@ data class CampusFloor(
     val rooms: List<String>,
 )
 
+data class CampusBuilding(
+    val name: String,
+    val floors: List<CampusFloor>,
+) {
+    val totalRooms: Int get() = floors.sumOf { it.rooms.size }
+}
+
 /**
- * Exact 34 mapped Law-block rooms across floors 0-4 (matches `mobile/assets/room_model.json`).
+ * Mapped campus blocks: Law-block (34 rooms) and New-block (39 rooms) across floors 0-4.
+ * Room names match `mobile/assets/room_model.json` and the `survey_scans` room labels.
  */
 object CampusRoomCatalog {
-    const val BUILDING_NAME = "Law-block"
+    const val LAW_BLOCK = "Law-block"
+    const val NEW_BLOCK = "New-block"
+    const val BUILDING_NAME = LAW_BLOCK
 
-    val floors: List<CampusFloor> = listOf(
+    private val lawBlockFloors: List<CampusFloor> = listOf(
         CampusFloor(
             code = "0",
             label = "Ground Floor",
@@ -215,10 +225,101 @@ object CampusRoomCatalog {
         ),
     )
 
-    val totalRooms: Int = floors.sumOf { it.rooms.size }
+    private val newBlockFloors: List<CampusFloor> = listOf(
+        CampusFloor(
+            code = "0",
+            label = "Ground Floor",
+            shortLabel = "G",
+            rooms = listOf("F-002", "F-003", "F-004", "F-006", "F-007", "F-012", "F-013", "F-014"),
+        ),
+        CampusFloor(
+            code = "1",
+            label = "Floor 1",
+            shortLabel = "1",
+            rooms = listOf(
+                "F-001",
+                "F-101",
+                "F-103",
+                "F-104",
+                "F-105",
+                "F-106",
+                "F-111 (Faculty Hall)",
+                "F-112",
+            ),
+        ),
+        CampusFloor(
+            code = "2",
+            label = "Floor 2",
+            shortLabel = "2",
+            rooms = listOf(
+                "Environment Lab Surveying Lab",
+                "F-113",
+                "F-209",
+                "Mac Lab",
+                "Staff Room (2nd Floor)",
+                "X-Gen Innovation Lab",
+            ),
+        ),
+        CampusFloor(
+            code = "3",
+            label = "Floor 3",
+            shortLabel = "3",
+            rooms = listOf(
+                "305-F Biochemistry and Microbiology Lab",
+                "F-301",
+                "F-302",
+                "F-303",
+                "F-304",
+                "F-307",
+                "F-308",
+                "Faculty Hall (3rd Floor)",
+            ),
+        ),
+        CampusFloor(
+            code = "4",
+            label = "Floor 4",
+            shortLabel = "4",
+            rooms = listOf(
+                "306 (Cell and Molecular Biology Lab)",
+                "F-401",
+                "F-402",
+                "F-403",
+                "F-404",
+                "F-405",
+                "F-406",
+                "F-411 (SOT Office)",
+                "F-412",
+            ),
+        ),
+    )
 
-    fun roomsForFloor(floorCode: String): List<String> =
-        floors.firstOrNull { it.code == floorCode.trim() }?.rooms ?: emptyList()
+    val buildings: List<CampusBuilding> = listOf(
+        CampusBuilding(LAW_BLOCK, lawBlockFloors),
+        CampusBuilding(NEW_BLOCK, newBlockFloors),
+    )
+
+    /** Default Law-block floors, kept for existing callers. */
+    val floors: List<CampusFloor> get() = buildings.first().floors
+
+    /** Default Law-block room count, kept for existing callers. */
+    val totalRooms: Int get() = buildings.first().totalRooms
+
+    /** Maps a raw `building` value to its canonical catalog name (case-insensitive). */
+    fun normalizeBuilding(raw: String?): String? {
+        val clean = raw?.trim()?.takeIf { it.isNotEmpty() } ?: return null
+        return buildings.firstOrNull { it.name.equals(clean, ignoreCase = true) }?.name ?: clean
+    }
+
+    fun building(name: String?): CampusBuilding? {
+        val canonical = normalizeBuilding(name) ?: return null
+        return buildings.firstOrNull { it.name == canonical }
+    }
+
+    fun floorsFor(buildingName: String?): List<CampusFloor> =
+        building(buildingName)?.floors.orEmpty()
+
+    fun roomsForFloor(floorCode: String, buildingName: String = BUILDING_NAME): List<String> =
+        building(buildingName)?.floors?.firstOrNull { it.code == floorCode.trim() }?.rooms ?: emptyList()
 
     fun formatFloorLabel(floor: String): String {
         val clean = floor.trim()

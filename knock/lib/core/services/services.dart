@@ -272,6 +272,7 @@ class PreferencesStore {
   static const String keyUpdateLastCheckMs = 'knock_update_last_check_ms';
   static const String keyUpdateSnoozedVersion = 'knock_update_snoozed_version';
   static const String keyUpdateSnoozedUntilMs = 'knock_update_snoozed_until_ms';
+  static const String keyDemoSignedIn = 'knock_demo_signed_in';
 
   final SharedPreferences? _prefs;
   final Map<String, Object>? _memory;
@@ -376,6 +377,8 @@ class PreferencesStore {
 
   bool get batteryBannerDismissed => _getBool(keyBatteryBannerDismissed);
 
+  bool get demoSignedIn => _getBool(keyDemoSignedIn);
+
   String? get updateEtag {
     final val = _getString(keyUpdateEtag);
     return val.isEmpty ? null : val;
@@ -433,6 +436,12 @@ class PreferencesStore {
   Future<void> setBatteryBannerDismissed(bool value) =>
       _setBool(keyBatteryBannerDismissed, value);
 
+  Future<void> setDemoSignedIn(bool value) =>
+      _setBool(keyDemoSignedIn, value);
+
+  Future<void> setProfileEmail(String email) =>
+      _setString(keyProfileEmail, email.trim().toLowerCase());
+
   Future<void> setUpdateEtag(String? etag) =>
       etag == null ? _remove(keyUpdateEtag) : _setString(keyUpdateEtag, etag);
 
@@ -464,6 +473,7 @@ class PreferencesStore {
       keyNote,
       keyPausedUntilMs,
       keyBatteryBannerDismissed,
+      keyDemoSignedIn,
     ]) {
       await _remove(key);
     }

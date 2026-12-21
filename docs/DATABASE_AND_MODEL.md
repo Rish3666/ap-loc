@@ -72,7 +72,7 @@ Based on Torres-Sospedra et al. (2015, [arXiv:1509.04843](https://arxiv.org/abs/
 
 ### Statistical Caveat & Offline Artifact
 - At `n = 102`, McNemar exact test vs baseline is `p = 0.062` (strong directional gain; collect more scans for `p < 0.05`).
-- Exported artifact: [room_model.json](../mobile/assets/room_model.json) (`18,583 bytes`, `34` rooms, zero PII/raw scans), reproducible via [export_model.py](../scripts/export_model.py).
+- Exported artifact: [room_model.json](../mobile/assets/room_model.json) (`73` rooms across `Law-block` + `New-block`, zero PII/raw scans), reproducible via [export_model.py](../scripts/export_model.py).
 - Verified Dart ↔ Python parity ([room_localizer.dart](../mobile/lib/services/room_localizer.dart)): `mismatches = 0`, `max_score_diff = 3.331e-16`.
 - `KNOCK` now bundles the same offline model at `knock/assets/room_model.json` with [room_localizer.dart](../knock/lib/core/services/room_localizer.dart) as fallback for the live `locate_room` RPC.
 
