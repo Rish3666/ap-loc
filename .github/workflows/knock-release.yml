@@ -49,9 +49,34 @@ jobs:
         working-directory: knock
         run: flutter test
 
+      - name: Decode release keystore
+        id: keystore
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KNOCKIT_KEYSTORE_BASE64 }}
+        run: |
+          set -euo pipefail
+          if [[ -n "$KEYSTORE_BASE64" ]]; then
+            KS_PATH="${RUNNER_TEMP}/knock-release.jks"
+            printf '%s' "$KEYSTORE_BASE64" | tr -d '[:space:]' | base64 -d > "$KS_PATH"
+            echo "keystore_path=${KS_PATH}" >> "$GITHUB_OUTPUT"
+            echo "signed_release=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "keystore_path=" >> "$GITHUB_OUTPUT"
+            echo "signed_release=false" >> "$GITHUB_OUTPUT"
+          fi
+
       - name: Build release APK
         working-directory: knock
+        env:
+          KNOCKIT_KEYSTORE_PATH: ${{ steps.keystore.outputs.keystore_path }}
+          KNOCKIT_KEYSTORE_PASSWORD: ${{ secrets.KNOCKIT_KEYSTORE_PASSWORD }}
+          KNOCKIT_KEY_ALIAS: ${{ secrets.KNOCKIT_KEY_ALIAS }}
+          KNOCKIT_KEY_PASSWORD: ${{ secrets.KNOCKIT_KEY_PASSWORD }}
         run: flutter build apk --release
+
+      - name: Clean up release keystore
+        if: always()
+        run: rm -f "${RUNNER_TEMP}/knock-release.jks"
 
       - name: Package APK and SHA-256 checksum
         id: package

@@ -1,8 +1,40 @@
+import java.util.Properties
+
 plugins {
     id("com.android.application")
     // The Flutter Gradle Plugin must be applied after the Android and Kotlin Gradle plugins.
     id("dev.flutter.flutter-gradle-plugin")
 }
+
+val keystoreProps = Properties().apply {
+    val propsFile = rootProject.file("keystore.properties")
+    if (propsFile.exists()) {
+        propsFile.inputStream().use { load(it) }
+    }
+}
+
+val releaseStorePath: String? = keystoreProps.getProperty("storeFile")
+    ?.takeIf { it.isNotBlank() }
+    ?: System.getenv("KNOCK_KEYSTORE_PATH")?.takeIf { it.isNotBlank() }
+    ?: System.getenv("KNOCKIT_KEYSTORE_PATH")?.takeIf { it.isNotBlank() }
+val releaseStorePassword: String? = keystoreProps.getProperty("storePassword")
+    ?.takeIf { it.isNotBlank() }
+    ?: System.getenv("KNOCK_KEYSTORE_PASSWORD")?.takeIf { it.isNotBlank() }
+    ?: System.getenv("KNOCKIT_KEYSTORE_PASSWORD")?.takeIf { it.isNotBlank() }
+val releaseKeyAlias: String? = keystoreProps.getProperty("keyAlias")
+    ?.takeIf { it.isNotBlank() }
+    ?: System.getenv("KNOCK_KEY_ALIAS")?.takeIf { it.isNotBlank() }
+    ?: System.getenv("KNOCKIT_KEY_ALIAS")?.takeIf { it.isNotBlank() }
+val releaseKeyPassword: String? = keystoreProps.getProperty("keyPassword")
+    ?.takeIf { it.isNotBlank() }
+    ?: System.getenv("KNOCK_KEY_PASSWORD")?.takeIf { it.isNotBlank() }
+    ?: System.getenv("KNOCKIT_KEY_PASSWORD")?.takeIf { it.isNotBlank() }
+
+val hasReleaseSigning: Boolean = releaseStorePath != null &&
+    file(releaseStorePath).exists() &&
+    releaseStorePassword != null &&
+    releaseKeyAlias != null &&
+    releaseKeyPassword != null
 
 android {
     namespace = "edu.woxsen.knock"
@@ -30,11 +62,26 @@ android {
         versionName = flutter.versionName
     }
 
+    signingConfigs {
+        if (hasReleaseSigning) {
+            create("release") {
+                storeFile = file(releaseStorePath!!)
+                storePassword = releaseStorePassword
+                keyAlias = releaseKeyAlias
+                keyPassword = releaseKeyPassword
+            }
+        }
+    }
+
     buildTypes {
         release {
-            // TODO: Add your own signing config for the release build.
-            // Signing with the debug keys for now, so `flutter run --release` works.
-            signingConfig = signingConfigs.getByName("debug")
+            // Uses the permanent release keystore when configured (CI / keystore.properties),
+            // falling back to debug keys only for local dev builds.
+            signingConfig = if (hasReleaseSigning) {
+                signingConfigs.getByName("release")
+            } else {
+                signingConfigs.getByName("debug")
+            }
         }
     }
 }
