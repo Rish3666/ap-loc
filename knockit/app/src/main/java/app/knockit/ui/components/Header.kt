@@ -31,7 +31,7 @@ enum class HeaderStatusKind {
 }
 
 /**
- * Floating centered heavy **`locopin`** wordmark header (`36.sp`, Black weight, `-0.025.em` tracking)
+ * Floating centered heavy **`PinWhere`** wordmark header (`36.sp`, Black weight, `-0.025.em` tracking)
  * layered over a progressive frosted gradient backdrop, with an optional compact animated status pill
  * and trailing circular glass action button.
  */

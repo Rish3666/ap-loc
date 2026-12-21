@@ -32,7 +32,7 @@ import kotlinx.coroutines.launch
 import java.io.File
 
 /**
- * Pure immutable UI state for locopin.
+ * Pure immutable UI state for PinWhere.
  * All animations live exclusively in Composables — zero animation logic in the ViewModel.
  */
 data class KnockitUiState(

@@ -98,6 +98,9 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
         if (res.session != null) {
           await ref.read(preferencesStoreProvider).setDemoSignedIn(false);
           await ref.read(appPrefsProvider.notifier).setProfileEmail(email);
+          await ref
+              .read(appPrefsProvider.notifier)
+              .restoreProfileFromSupabase(client, fallbackEmail: email);
           await ref.read(professorProvider.notifier).refresh();
           if (!mounted) return;
           widget.onAuthenticated();
@@ -120,6 +123,9 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
         if (!mounted) return;
         await ref.read(preferencesStoreProvider).setDemoSignedIn(false);
         await ref.read(appPrefsProvider.notifier).setProfileEmail(email);
+        await ref
+            .read(appPrefsProvider.notifier)
+            .restoreProfileFromSupabase(client, fallbackEmail: email);
         await ref.read(professorProvider.notifier).refresh();
         if (!mounted) return;
         widget.onAuthenticated();
@@ -169,6 +175,9 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
       _resendTimer?.cancel();
       await ref.read(preferencesStoreProvider).setDemoSignedIn(false);
       await ref.read(appPrefsProvider.notifier).setProfileEmail(_pendingEmail);
+      await ref
+          .read(appPrefsProvider.notifier)
+          .restoreProfileFromSupabase(client, fallbackEmail: _pendingEmail);
       await ref.read(professorProvider.notifier).refresh();
       if (!mounted) return;
       widget.onAuthenticated();
@@ -628,6 +637,9 @@ class _ForgotPasswordSheetState extends ConsumerState<_ForgotPasswordSheet> {
       if (!mounted) return;
       await ref.read(preferencesStoreProvider).setDemoSignedIn(false);
       await ref.read(appPrefsProvider.notifier).setProfileEmail(email);
+      await ref
+          .read(appPrefsProvider.notifier)
+          .restoreProfileFromSupabase(client, fallbackEmail: email);
       await ref.read(professorProvider.notifier).refresh();
       if (!mounted) return;
       Navigator.of(context).pop(true);

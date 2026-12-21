@@ -4,6 +4,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../models/models.dart';
 import '../services/services.dart';
+import '../services/supabase_config.dart';
 import '../services/update_service.dart';
 import '../theme/bw_theme.dart';
 
@@ -166,6 +167,61 @@ class AppPrefsNotifier extends Notifier<AppPrefsState> {
     final normalized = email.trim().toLowerCase();
     await _store.setProfileEmail(normalized);
     state = state.copyWith(profileEmail: normalized);
+  }
+
+  /// Fetches the signed-in professor's existing profile from Supabase
+  /// (`public.faculty_locations`) so returning accounts skip Profile Setup.
+  /// Returns `true` if a complete real profile was restored from the server.
+  Future<bool> restoreProfileFromSupabase(
+    SupabaseClient client, {
+    required String fallbackEmail,
+  }) async {
+    final user = client.auth.currentUser;
+    if (user == null) return false;
+    final resolvedEmail =
+        (user.email?.trim().isNotEmpty == true ? user.email! : fallbackEmail)
+            .trim()
+            .toLowerCase();
+
+    try {
+      final row = await client
+          .from(KnockSupabaseConfig.tableFacultyLocations)
+          .select('faculty_name, department, availability, note')
+          .eq('faculty_id', user.id)
+          .maybeSingle()
+          .timeout(const Duration(seconds: 6));
+
+      if (row == null) return false;
+
+      final rawName = (row['faculty_name'] as String? ?? '').trim();
+      final dept = (row['department'] as String? ?? '').trim();
+      if (rawName.isEmpty || dept.isEmpty) return false;
+
+      final parsed = splitProfessorDisplayName(rawName);
+      final availabilityRaw = (row['availability'] as String? ?? '').trim();
+      if (availabilityRaw.isNotEmpty) {
+        for (final value in Availability.values) {
+          if (value.label.toLowerCase() == availabilityRaw.toLowerCase()) {
+            await _store.setAvailability(value);
+            break;
+          }
+        }
+      }
+      final note = (row['note'] as String? ?? '').trim();
+      await _store.setNote(note);
+
+      await saveProfile(
+        title: parsed.title,
+        fullName: parsed.fullName,
+        department: dept,
+        email: resolvedEmail,
+      );
+      await setConsentAccepted(true);
+      await completeOnboarding();
+      return true;
+    } catch (_) {
+      return false;
+    }
   }
 
   Future<void> setConsentAccepted(bool value) async {

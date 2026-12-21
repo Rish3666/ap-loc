@@ -327,7 +327,7 @@ class KnockUpdateService {
     try {
       final request = await client.getUrl(uri).timeout(UpdateConfig.requestTimeout);
       request.headers.set('Accept', 'application/vnd.github+json');
-      request.headers.set('User-Agent', 'locopin-prof-app');
+      request.headers.set('User-Agent', 'pinhere-app');
       if (etag != null && etag.isNotEmpty) {
         request.headers.set('If-None-Match', etag);
       }
@@ -528,7 +528,7 @@ class KnockUpdateService {
         }
         final req = await client.getUrl(uri).timeout(UpdateConfig.requestTimeout);
         req.followRedirects = false;
-        req.headers.set('User-Agent', 'locopin-prof-app');
+        req.headers.set('User-Agent', 'pinhere-app');
         final res = await req.close().timeout(UpdateConfig.requestTimeout);
 
         if (res.isRedirect) {

@@ -1,4 +1,4 @@
-name: locopin(prof.) APK Release
+name: PinHere APK Release
 
 on:
   push:
@@ -11,7 +11,7 @@ permissions:
 
 jobs:
   build-and-release-knock:
-    name: Build and Release locopin(prof.) Android APK
+    name: Build and Release PinHere Android APK
     runs-on: ubuntu-latest
     timeout-minutes: 25
 
@@ -45,7 +45,7 @@ jobs:
         working-directory: knock
         run: flutter analyze
 
-      - name: Run locopin(prof.) tests
+      - name: Run PinHere tests
         working-directory: knock
         run: flutter test
 
@@ -95,9 +95,9 @@ jobs:
           fi
 
           CLEAN_VER="$(printf '%s' "${RAW_TAG#knock-v}" | tr -c 'A-Za-z0-9._-' '-')"
-          APK_NAME="locopin(prof.)-v${CLEAN_VER}.apk"
-          ARTIFACT_NAME="locopin-prof-v${CLEAN_VER}-apk"
-          RELEASE_TITLE="locopin(prof.) v${CLEAN_VER}"
+          APK_NAME="PinHere-v${CLEAN_VER}.apk"
+          ARTIFACT_NAME="pinhere-v${CLEAN_VER}-apk"
+          RELEASE_TITLE="PinHere v${CLEAN_VER}"
           APK_PATH="dist/${APK_NAME}"
           SHA_PATH="dist/${APK_NAME}.sha256"
 
@@ -143,13 +143,13 @@ jobs:
           cat > "$NOTES_FILE" <<EOF
           ## ${RELEASE_TITLE} — "Find the right door."
 
-          Standalone Android build of the **locopin(prof.)** professor app (\`edu.woxsen.knock\`, in-app UI \`locopin\`). Installs **side-by-side** alongside **Campus Mapper** (\`edu.campus.campus_mapper\`) and **locopin(stu.)** (\`app.knockit\`).
+          Standalone Android build of the **PinHere** professor app (\`edu.woxsen.knock\`). Installs **side-by-side** alongside **Campus Mapper** (\`edu.campus.campus_mapper\`) and **PinWhere** (\`app.knockit\`).
 
           ### Asset & Integrity
           - **File:** \`${APK_NAME}\` (${APK_BYTES} bytes)
           - **SHA-256:** \`${SHA256}\`
           - **Package ID:** \`edu.woxsen.knock\`
-          - **Signing:** Signed with the **debug key** for testing only (not a Play Store release).
+          - **Signing:** Signed with the permanent release keystore for seamless in-app upgrades (debug fallback only if keystore secret is absent).
 
           ### Highlights
           - **DoorMark logo** + adaptive & Android 13 themed monochrome launcher icon + solid black Android 12+ splash.

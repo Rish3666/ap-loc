@@ -51,7 +51,7 @@ import app.knockit.ui.theme.Knockit
 import app.knockit.update.AppUpdate
 
 /**
- * iOS-grouped frosted glass settings for locopin:
+ * iOS-grouped frosted glass settings for PinWhere:
  * Appearance, Live Sync, Updates (matching CAMU-Plus GitHub Releases UX), and About.
  */
 @Composable

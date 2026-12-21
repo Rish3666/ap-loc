@@ -59,7 +59,7 @@ import java.util.Locale
 
 /**
  * Sleek frosted liquid-glass update sheet matching CAMU-Plus's download/verify/install UX
- * with locopin branding, tabular monospace progress readouts, and GitHub redirect fallback.
+ * with PinWhere branding, tabular monospace progress readouts, and GitHub redirect fallback.
  */
 @Composable
 fun UpdateAvailableDialog(

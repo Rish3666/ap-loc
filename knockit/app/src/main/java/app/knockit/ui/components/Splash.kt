@@ -49,7 +49,7 @@ private const val LETTER_GAP_MS = 55L
 
 /**
  * Compact, snappy launch moment modeled on CAMU-Plus:
- * "locopin" resolves letter by letter (blur-to-sharp rise), catches a ~20° white specular glint,
+ * "PinWhere" resolves letter by letter (blur-to-sharp rise), catches a ~20° white specular glint,
  * then scales down (`1f -> 0.62f`) and glides straight up into the top header wordmark slot
  * as the background dissolves cleanly into the live home screen.
  */

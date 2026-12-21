@@ -86,8 +86,9 @@ void main() {
       expect(stableOnly, isNull);
     });
 
-    test('accepts locopin(prof.), locopin.prof., and locopin APK asset names', () {
+    test('accepts PinHere and legacy locopin APK asset names', () {
       for (final assetName in <String>[
+        'PinHere-v0.0.6.apk',
         'locopin(prof.)-0.0.6.apk',
         'locopin.prof.-0.0.6.apk',
         'locopin-0.0.6.apk',

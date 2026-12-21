@@ -258,5 +258,20 @@ void main() {
       expect(store.hasProfile, isTrue);
       expect(AppPrefsState.fromStore(store).hasProfile, isTrue);
     });
+
+    test('splitProfessorDisplayName preserves Dr./Prof. titles cleanly', () {
+      expect(
+        splitProfessorDisplayName('Dr. Farhan Ansari'),
+        (title: 'Dr.', fullName: 'Farhan Ansari'),
+      );
+      expect(
+        splitProfessorDisplayName('Prof. Rao'),
+        (title: 'Prof.', fullName: 'Rao'),
+      );
+      expect(
+        splitProfessorDisplayName('Ananya Rao'),
+        (title: '', fullName: 'Ananya Rao'),
+      );
+    });
   });
 }

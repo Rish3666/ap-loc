@@ -1,4 +1,4 @@
-name: locopin APK Release
+name: PinWhere APK Release
 
 on:
   push:
@@ -11,7 +11,7 @@ permissions:
 
 jobs:
   build-and-release:
-    name: Build and Release locopin APK
+    name: Build and Release PinWhere APK
     runs-on: ubuntu-latest
     timeout-minutes: 25
 
@@ -92,8 +92,8 @@ jobs:
           fi
 
           CLEAN_VER="$(printf '%s' "${RAW_TAG#knockit-v}" | tr -c 'A-Za-z0-9._-' '-')"
-          APK_NAME="knockit-v${CLEAN_VER}.apk"
-          RELEASE_TITLE="locopin v${CLEAN_VER}"
+          APK_NAME="PinWhere-v${CLEAN_VER}.apk"
+          RELEASE_TITLE="PinWhere v${CLEAN_VER}"
 
           if [[ "$CLEAN_VER" == *-* ]]; then
             IS_PRERELEASE="true"
@@ -154,7 +154,7 @@ jobs:
           cat > "$NOTES_FILE" <<EOF
           ## ${RELEASE_TITLE}
 
-          Native Android build of **locopin** — live faculty room locator powered by Supabase Realtime.
+          Native Android build of **PinWhere** — live faculty room locator powered by Supabase Realtime.
 
           ### Asset & Integrity
           - **File:** \`${APK_NAME}\` (${APK_BYTES} bytes)

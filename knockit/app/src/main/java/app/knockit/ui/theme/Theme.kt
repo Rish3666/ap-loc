@@ -140,7 +140,7 @@ val LightPalette = KnockitPalette(
 )
 
 /**
- * Typography scale: tight display tracking, heavy lowercase locopin wordmark, crisp body copy,
+ * Typography scale: tight display tracking, heavy lowercase PinWhere wordmark, crisp body copy,
  * and tabular monospace telemetry for live confidence/timestamps/room codes.
  */
 @Immutable

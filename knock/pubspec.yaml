@@ -1,7 +1,7 @@
 name: knock
 description: "PinHere — Find the right door. Woxsen University faculty app."
 publish_to: 'none'
-version: 0.0.10+10
+version: 0.0.11+11
 
 environment:
   sdk: ^3.14.0

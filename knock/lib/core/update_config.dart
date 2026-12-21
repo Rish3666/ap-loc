@@ -1,15 +1,16 @@
-/// GitHub Releases updater configuration for **locopin(prof.)** only.
+/// GitHub Releases updater configuration for **PinHere** only.
 ///
 /// Matches ONLY tags starting with `knock-v` (preserving upgrade discovery for
-/// existing `v0.0.5` installs) and `.apk` assets starting with `locopin`,
-/// `locopin(prof.)`, `locopin.prof.`, or legacy `knock-` so it never offers
-/// `knockit-v*` or Campus Mapper survey releases.
+/// existing installs) and `.apk` assets starting with `PinHere`, legacy
+/// `locopin*`, or legacy `knock-` so it never offers `knockit-v*` or Campus
+/// Mapper survey releases.
 abstract final class UpdateConfig {
   static const String releasesOwner = 'Rish3666';
   static const String releasesRepo = 'ap-loc';
   static const String tagPrefix = 'knock-v';
-  static const String apkAssetPrefix = 'locopin';
+  static const String apkAssetPrefix = 'PinHere';
   static const List<String> apkAssetPrefixes = <String>[
+    'pinhere',
     'locopin(prof.)',
     'locopin.prof.',
     'locopin',

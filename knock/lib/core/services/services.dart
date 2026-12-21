@@ -29,6 +29,20 @@ String formatProfessorDisplayName(String title, String fullName) {
   return '$t $n';
 }
 
+/// Splits a saved display name like `"Dr. Farhan Ansari"` into `(title, name)`.
+({String title, String fullName}) splitProfessorDisplayName(String rawName) {
+  final trimmed = rawName.trim();
+  for (final prefix in const <String>['Dr.', 'Prof.']) {
+    if (trimmed.startsWith('$prefix ')) {
+      final rest = trimmed.substring(prefix.length).trim();
+      if (rest.isNotEmpty) {
+        return (title: prefix, fullName: rest);
+      }
+    }
+  }
+  return (title: '', fullName: trimmed);
+}
+
 // -----------------------------------------------------------------------------
 // Abstract interfaces
 // -----------------------------------------------------------------------------

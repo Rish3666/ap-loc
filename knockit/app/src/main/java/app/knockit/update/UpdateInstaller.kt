@@ -38,7 +38,7 @@ sealed interface InstallProgress {
  */
 object UpdateInstaller {
     private const val UPDATES_DIR = "updates"
-    private const val USER_AGENT = "locopin-Android"
+    private const val USER_AGENT = "pinwhere-Android"
     private const val BUFFER_BYTES = 64 * 1024
 
     private val client: OkHttpClient by lazy {

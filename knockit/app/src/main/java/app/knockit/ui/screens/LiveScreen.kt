@@ -66,7 +66,7 @@ import app.knockit.ui.theme.KnockitRadius
  * - Compact frosted hero strip with rolling `BlurCounter` and connection pulse pill
  * - Instant `SearchBar` + sliding glass lens `FloorFilterStrip`
  * - Pinned-first grouping with spring `animateItem()` placement animations
- * - Pull-to-refresh styled with locopin glass palette
+ * - Pull-to-refresh styled with PinWhere glass palette
  * - Calm empty/preview states
  */
 @OptIn(ExperimentalMaterial3Api::class)

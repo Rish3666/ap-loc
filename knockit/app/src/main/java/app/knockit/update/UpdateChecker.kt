@@ -38,7 +38,7 @@ sealed interface UpdateCheckResult {
 
 /**
  * Checks GitHub Releases for `knockit-v*` tags on `Rish3666/ap-loc`.
- * Non-locopin tags (e.g., survey app `v0.0.x` or `pre-alpha`) and drafts are strictly ignored.
+ * Non-PinWhere tags (e.g., survey app `v0.0.x` or `pre-alpha`) and drafts are strictly ignored.
  */
 object UpdateChecker {
     val repo: String get() = BuildConfig.GITHUB_REPO.ifBlank { "Rish3666/ap-loc" }
@@ -47,7 +47,7 @@ object UpdateChecker {
     val RELEASES_API_URL: String get() = "https://api.github.com/repos/$repo/releases?per_page=100"
     val RELEASES_PAGE_URL: String get() = "https://github.com/$repo/releases"
 
-    private const val USER_AGENT = "locopin-Android"
+    private const val USER_AGENT = "pinwhere-Android"
     private val SHA256_REGEX = Regex("""\b([0-9a-fA-F]{64})\b""")
     private val SEMVER_REGEX = Regex(
         """^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-([0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*))?(?:\+[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?$""",
