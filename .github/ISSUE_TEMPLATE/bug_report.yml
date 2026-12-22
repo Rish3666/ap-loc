@@ -1,0 +1,65 @@
+name: Bug Report
+description: Report a bug in Campus Mapper, PinHere, PinWhere, or Supabase
+title: "[bug]: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting a bug! For **security vulnerabilities**, please use the **Security** tab instead of a public issue.
+  - type: dropdown
+    id: component
+    attributes:
+      label: Component
+      options:
+        - "PinWhere (Student app — knockit/)"
+        - "PinHere (Professor app — knock/)"
+        - "Campus Mapper (Survey app — mobile/)"
+        - "Supabase / locate_room RPC / Model"
+        - "CI / Release Workflow"
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: App Version / Tag
+      placeholder: "e.g., knockit-v0.0.3, knock-v0.0.5, v0.0.5"
+    validations:
+      required: true
+  - type: input
+    id: device
+    attributes:
+      label: Device & OS Version
+      placeholder: "e.g., OnePlus Nord CE / Android 15"
+    validations:
+      required: false
+  - type: textarea
+    id: description
+    attributes:
+      label: What happened?
+      description: Describe the bug clearly, including any error message shown.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to Reproduce
+      placeholder: |
+        1. Open app
+        2. Tap ...
+        3. Observe ...
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected Behavior
+    validations:
+      required: true
+  - type: checkboxes
+    id: hygiene
+    attributes:
+      label: Privacy Check
+      options:
+        - label: I removed any personal emails, API secrets, or raw campus Wi-Fi CSV dumps from this report.
+          required: true

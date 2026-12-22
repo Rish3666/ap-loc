@@ -1,0 +1,37 @@
+name: Feature Request
+description: Suggest an improvement for Campus Mapper, PinHere, PinWhere, or localization accuracy
+title: "[feat]: "
+labels: ["enhancement"]
+body:
+  - type: dropdown
+    id: component
+    attributes:
+      label: Component
+      options:
+        - "PinWhere (Student app — knockit/)"
+        - "PinHere (Professor app — knock/)"
+        - "Campus Mapper (Survey app — mobile/)"
+        - "Localization Model / Supabase RPC"
+        - "Docs / CI"
+    validations:
+      required: true
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem or Goal
+      description: What problem does this solve or what experience should improve?
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed Solution
+      description: Share your idea, UX notes, or references.
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives Considered (Optional)
+    validations:
+      required: false
