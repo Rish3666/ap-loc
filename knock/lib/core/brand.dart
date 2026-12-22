@@ -2,5 +2,5 @@
 abstract final class KnockBrand {
   static const String appName = 'PinHere';
   static const String tagline = 'Find the right door.';
-  static const String version = '0.0.11';
+  static const String version = '0.0.12';
 }
