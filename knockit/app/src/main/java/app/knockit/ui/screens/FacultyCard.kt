@@ -52,6 +52,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import app.knockit.data.FacultyLocation
+import app.knockit.data.LastSeenLocation
 import app.knockit.ui.components.KnockitMotion
 import app.knockit.ui.components.glassCapsule
 import app.knockit.ui.components.glassCard
@@ -105,6 +106,7 @@ fun FacultyCard(
     onClick: () -> Unit,
     onTogglePin: () -> Unit,
     modifier: Modifier = Modifier,
+    lastSeen: LastSeenLocation? = null,
 ) {
     val p = Knockit.colors
     val haptics = rememberKnockitHaptics()
@@ -185,11 +187,16 @@ fun FacultyCard(
                 }
             }
 
+            val secondaryLocationLine = if (!faculty.hasLocation && lastSeen != null) {
+                "Last: ${lastSeen.room} · ${lastSeen.wayfindingLine} · ${lastSeen.freshnessLabel(nowMs)}"
+            } else {
+                faculty.wayfindingLine
+            }
             Text(
-                text = faculty.wayfindingLine,
+                text = secondaryLocationLine,
                 style = Knockit.type.caption,
                 color = p.inkSoft,
-                maxLines = 1,
+                maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
 

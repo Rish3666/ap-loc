@@ -45,6 +45,7 @@ import androidx.compose.ui.unit.dp
 import app.knockit.data.ConnectionState
 import app.knockit.data.FacultyLocation
 import app.knockit.data.FloorFilter
+import app.knockit.data.LastSeenLocation
 import app.knockit.ui.components.BlurCounter
 import app.knockit.ui.components.FloorFilterStrip
 import app.knockit.ui.components.GlassButton
@@ -89,6 +90,7 @@ fun LiveScreen(
     onReconnect: () -> Unit,
     onEnablePreview: () -> Unit,
     modifier: Modifier = Modifier,
+    lastSeenLocations: Map<String, LastSeenLocation> = emptyMap(),
     listState: LazyListState = rememberLazyListState(),
     contentPaddingBottom: Dp = KnockitNavBarClearance,
 ) {
@@ -252,6 +254,7 @@ fun LiveScreen(
                         ) { index, faculty ->
                             FacultyCard(
                                 faculty = faculty,
+                                lastSeen = lastSeenLocations[faculty.facultyId],
                                 isPinned = true,
                                 nowMs = nowMs,
                                 onClick = { onFacultyClick(faculty) },
@@ -283,6 +286,7 @@ fun LiveScreen(
                         ) { index, faculty ->
                             FacultyCard(
                                 faculty = faculty,
+                                lastSeen = lastSeenLocations[faculty.facultyId],
                                 isPinned = false,
                                 nowMs = nowMs,
                                 onClick = { onFacultyClick(faculty) },
@@ -356,12 +360,14 @@ private fun LiveHeroStrip(
             )
         }
 
-        StatusPill(
-            label = statusText,
-            color = dotColor,
-            pulsing = pulsing,
-            onClick = if (tappable) onReconnect else null,
-        )
+        if (effectiveState != ConnectionState.LIVE) {
+            StatusPill(
+                label = statusText,
+                color = dotColor,
+                pulsing = pulsing,
+                onClick = if (tappable) onReconnect else null,
+            )
+        }
     }
 }
 

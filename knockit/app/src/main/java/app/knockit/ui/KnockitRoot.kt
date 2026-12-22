@@ -135,7 +135,7 @@ fun KnockitRoot(
             ConnectionState.PREVIEW -> HeaderStatusKind.PREVIEW
         }
         val headerStatusText = when (state.connectionState) {
-            ConnectionState.LIVE -> "Live · ${state.totalLiveCount}"
+            ConnectionState.LIVE -> null
             ConnectionState.CONNECTING -> "Connecting"
             ConnectionState.RECONNECTING -> "Reconnecting"
             ConnectionState.OFFLINE -> "Offline"
@@ -207,6 +207,7 @@ fun KnockitRoot(
                             when (tab) {
                                 KnockitTab.LIVE -> LiveScreen(
                                     locations = state.filteredLocations,
+                                    lastSeenLocations = if (state.isPreview) emptyMap() else state.lastSeenLocations,
                                     totalLiveCount = state.totalLiveCount,
                                     pinnedIds = state.pinnedIds,
                                     searchQuery = state.searchQuery,

@@ -33,7 +33,6 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import app.knockit.BuildConfig
 import app.knockit.data.AppThemeMode
-import app.knockit.data.CampusRoomCatalog
 import app.knockit.data.ConnectionState
 import app.knockit.ui.components.GlassButton
 import app.knockit.ui.components.GlassButtonStyle
@@ -307,22 +306,7 @@ fun SettingsScreen(
                             style = Knockit.type.heading,
                             color = p.ink,
                         )
-                        Text(
-                            text = CampusRoomCatalog.buildings.joinToString(" · ") { building ->
-                                "${building.name} · ${building.floors.size} Floors · ${building.totalRooms} Rooms"
-                            },
-                            style = Knockit.type.mono.copy(fontSize = Knockit.type.caption.fontSize),
-                            color = p.inkSoft,
-                        )
-                        Spacer(Modifier.height(2.dp))
-                        Text(
-                            text = "Survey and Professor apps run separately and publish live locations to the shared Supabase backend.",
-                            style = Knockit.type.caption,
-                            color = p.inkSoft,
-                        )
-                        Spacer(Modifier.height(6.dp))
                         HorizontalDivider(color = p.inkFaint, thickness = 0.7.dp)
-                        Spacer(Modifier.height(4.dp))
                         Text(
                             text = "© 2026 Farhan Ansari & Rishvarma · All Rights Reserved",
                             style = Knockit.type.micro,
