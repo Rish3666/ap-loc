@@ -16,13 +16,11 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBars
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.OpenInNew
-import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.SystemUpdate
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Text
@@ -36,14 +34,12 @@ import app.knockit.data.AppThemeMode
 import app.knockit.data.ConnectionState
 import app.knockit.ui.components.GlassButton
 import app.knockit.ui.components.GlassButtonStyle
-import app.knockit.ui.components.GlassToggleRow
 import app.knockit.ui.components.KnockitHeaderHeight
 import app.knockit.ui.components.KnockitMotion
 import app.knockit.ui.components.KnockitNavBarClearance
 import app.knockit.ui.components.SectionLabel
 import app.knockit.ui.components.SegmentedGlassStrip
 import app.knockit.ui.components.StaggerHost
-import app.knockit.ui.components.StatusDot
 import app.knockit.ui.components.glassCard
 import app.knockit.ui.components.staggeredReveal
 import app.knockit.ui.theme.Knockit
@@ -51,7 +47,7 @@ import app.knockit.update.AppUpdate
 
 /**
  * iOS-grouped frosted glass settings for PinWhere:
- * Appearance, Live Sync, Updates (matching CAMU-Plus GitHub Releases UX), and About.
+ * Appearance, Updates (GitHub Releases), and About.
  */
 @Composable
 fun SettingsScreen(
@@ -77,25 +73,6 @@ fun SettingsScreen(
     val p = Knockit.colors
     val statusBarTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
     val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
-
-    val syncDotColor = when (connectionState) {
-        ConnectionState.LIVE -> p.good
-        ConnectionState.CONNECTING, ConnectionState.RECONNECTING -> p.warn
-        ConnectionState.OFFLINE -> p.bad
-        ConnectionState.PREVIEW -> p.inkSoft
-    }
-    val syncPulsing = connectionState == ConnectionState.LIVE ||
-        connectionState == ConnectionState.CONNECTING ||
-        connectionState == ConnectionState.RECONNECTING
-    val syncTimestamp = lastSyncEpochMs?.let { ts ->
-        val seconds = ((nowMs - ts).coerceAtLeast(0L) / 1000L)
-        when {
-            seconds < 5L -> "just now"
-            seconds < 60L -> "${seconds}s ago"
-            seconds < 3600L -> "${seconds / 60L}m ago"
-            else -> "${seconds / 3600L}h ago"
-        }
-    } ?: "Waiting for first sync"
 
     StaggerHost("settings") {
         LazyColumn(
@@ -152,65 +129,9 @@ fun SettingsScreen(
                 }
             }
 
-            // ---------- Live Sync ----------
-            item(key = "sync_group") {
-                Column(Modifier.staggeredReveal(1)) {
-                    SectionLabel("Live Sync")
-                    Spacer(Modifier.height(4.dp))
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .glassCard()
-                            .padding(18.dp),
-                        verticalArrangement = Arrangement.spacedBy(14.dp),
-                    ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            StatusDot(
-                                color = syncDotColor,
-                                pulsing = syncPulsing,
-                                size = 8.dp,
-                            )
-                            Spacer(Modifier.width(10.dp))
-                            Column(Modifier.weight(1f)) {
-                                Text(
-                                    text = connectionState.label,
-                                    style = Knockit.type.bodyStrong,
-                                    color = p.ink,
-                                )
-                                Text(
-                                    text = if (isPreview) "Showing sample campus data" else "Realtime · $syncTimestamp",
-                                    style = Knockit.type.mono.copy(fontSize = Knockit.type.caption.fontSize),
-                                    color = p.inkSoft,
-                                )
-                            }
-                        }
-
-                        GlassButton(
-                            text = "Reconnect",
-                            onClick = onReconnect,
-                            style = GlassButtonStyle.SECONDARY,
-                            icon = Icons.Rounded.Refresh,
-                            modifier = Modifier.fillMaxWidth(),
-                        )
-
-                        HorizontalDivider(color = p.inkFaint, thickness = 0.7.dp)
-
-                        GlassToggleRow(
-                            title = "Preview campus",
-                            subtitle = "Show realistic sample faculty across all 5 floors",
-                            checked = isPreview,
-                            onCheckedChange = onSetPreviewEnabled,
-                        )
-                    }
-                }
-            }
-
             // ---------- Updates ----------
             item(key = "updates_group") {
-                Column(Modifier.staggeredReveal(2)) {
+                Column(Modifier.staggeredReveal(1)) {
                     SectionLabel("Updates")
                     Spacer(Modifier.height(4.dp))
                     Column(

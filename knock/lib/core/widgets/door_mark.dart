@@ -4,7 +4,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../theme/bw_theme.dart';
 
-/// Reusable **KNOCK** door mark driven by a single `progress` (`0` closed → `1` open).
+/// Reusable **PinHere** door mark driven by a single `progress` (`0` closed → `1` open).
 ///
 /// Serves the splash, onboarding/profile header, and anywhere the logo appears.
 /// Rounded-rectangle door frame (scaled `2px` stroke), left-hinged door panel

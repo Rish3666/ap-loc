@@ -34,8 +34,8 @@ String _greetingForHour(int hour) {
   return 'Good evening';
 }
 
-/// Final **KNOCK** Home screen (no Detected Place card, no fake data):
-/// - `KNOCK` header + theme cycler + status pill
+/// Final **PinHere** Home screen (no Detected Place card, no fake data):
+/// - `PinHere` header + theme cycler + status pill
 /// - Battery exemption banner (only when not exempted)
 /// - Greeting + single honest status line
 /// - Sharing tile & Pause tile (side-by-side, radius `24`)

@@ -22,7 +22,7 @@ abstract final class ProfessorRoutes {
   static const String diagnostics = '/diagnostics';
 }
 
-/// Root widget for **KNOCK** with 3 persisted themes (`OLED Dark`, `Morning`,
+/// Root widget for **PinHere** with 3 persisted themes (`OLED Dark`, `Morning`,
 /// `System`), aurora glass backdrop, native battery refresh on resume,
 /// expired-pause auto-resume, and cold-start + replayable [SplashDoor].
 class ProfessorApp extends ConsumerStatefulWidget {

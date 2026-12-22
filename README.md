@@ -7,10 +7,10 @@ Multi-floor indoor professor locator built on existing campus Wi-Fi BSSID/RSSI t
 | Directory | Description | Status |
 | --- | --- | --- |
 | `mobile/` | **Campus Mapper** — Flutter (Dart) Android-first Wi-Fi survey logger and direct-Supabase Live tracker (`edu.campus.campus_mapper`) | Active (`v0.0.5`) |
-| `knock/` | **locopin(prof.)** — Flutter (Dart) professor app (`edu.woxsen.knock`): auth, sharing control, pause, availability, note, live room tracking | Active (`knock-v0.0.5`; `locopin(prof.)` rebrand on `main`) |
-| `knockit/` | **locopin(stu.)** — Kotlin + Jetpack Compose + Haze student app (`app.knockit`): liquid-glass UI, live Realtime feed, floor explorer, updater | Active (`knockit-v0.0.3`, pre-release) |
+| `knock/` | **PinHere** — Flutter (Dart) professor app (`edu.woxsen.knock`): auth, sharing control, pause, availability, note, live room tracking | Active (`knock-v0.0.14`) |
+| `knockit/` | **PinWhere** — Kotlin + Jetpack Compose + Haze student app (`app.knockit`): liquid-glass UI, live Realtime feed, floor explorer, updater | Active (`knockit-v0.0.10`, pre-release) |
 | `supabase/` | SQL migrations for `survey_scans`, the live `access_points` view, `faculty_locations`, and the `locate_room` RPC | Live (`pro loc tra`) |
-| `scripts/` | Offline model export tooling (`export_model.py`) | Active |
+| `scripts/` | Offline model export (`export_model.py`) & timetable sync (`import_timetable.py`) | Active |
 | `data/` | CSV schema documentation and synthetic sample (`*.csv` dumps ignored) | Active |
 | `docs/` | Work log, database/model spec, roadmap, and release/signing runbook | Active |
 
@@ -27,27 +27,29 @@ Multi-floor indoor professor locator built on existing campus Wi-Fi BSSID/RSSI t
   - Scans visible APs and queries Supabase `public.access_points` using only the publishable key (`sb_publishable_...`).
   - Prioritizes 5 GHz (`freq_mhz >= 5000`) known BSSIDs over 2.4 GHz and scores confidence (`High` / `Medium` / `Low`) from the top-1 vs top-2 RSSI margin (`>= 10 dBm` = `High`).
 
-### locopin(prof.) (`knock/`, `knock-v0.0.5`)
+### PinHere (`knock/`, `knock-v0.0.14`)
 
-- Standalone Flutter Android app (`edu.woxsen.knock`, launcher label `locopin(prof.)`, in-app brand `locopin`).
-- Supabase Auth gate for `@woxsen.edu.in`, persisted onboarding profile, and OLED Dark / Morning / System themes.
-- Sharing toggle, custom Pause sheet, availability (`Free`, `Busy`, `In class`, `Off duty`), auto-saving note, auto-off time, and battery-optimization guidance.
-- Tracks rooms every ~50 s via the `locate_room` Supabase RPC with an offline `Cent-Med Cosine powed_e` `RoomLocalizer` fallback, 2-consecutive-scan debounce, 5-minute heartbeat, and an Android foreground service.
-- Upserts the 12-column `public.faculty_locations` row (`building`/`floor`/`room` set to `null` when paused or sharing off) and checks GitHub Releases for `knock-v*` tags.
+- Standalone Flutter Android app (`edu.woxsen.knock`, launcher label **`PinHere`**).
+- Supabase Auth (any valid email, in-app 6–8 digit sign-up OTP verification, in-app 6-digit password reset OTP), automatic profile restore on sign-in, and OLED Dark / Morning / System themes.
+- Swipable `Home` ↔ `Settings` floating glass bottom nav, swipable drag-scrub `Availability` pill (`Free`, `Busy`, `In class`, `Off duty`), Sharing toggle, custom Pause sheet, auto-saving note, auto-off time, and direct Android battery settings.
+- Fast `1s` foreground tracking loop via the `locate_room` Supabase RPC with an offline `Cent-Med Cosine powed_e` `RoomLocalizer` fallback and Android foreground service.
+- Upserts the 12-column `public.faculty_locations` row (`building`/`floor`/`room` set to `null` when paused or sharing off).
+- Permanent release-keystore signing from `knock-v0.0.10+` and GitHub Releases in-app updater (`knock-v*`, `PinHere-v*.apk`).
 
-### locopin(stu.) (`knockit/`, `knockit-v0.0.3`)
+### PinWhere (`knockit/`, `knockit-v0.0.10`)
 
-- Native Kotlin student app (`app.knockit`) with a liquid-glass design system (Haze blur, OLED Dark + Morning Glass Light + System themes).
-- Live professor feed over Supabase Realtime Phoenix WebSocket (`postgres_changes`), plus preview mode, search, floor capsules (`G`, `1`–`4`), and pinning.
-- Supports the live nullable `building` / `floor` / `room` schema plus `availability` badges and optional `note`; renders `Location hidden` / `Offline` cleanly.
-- Room catalog and Floor Explorer cover both **Law-block** (34 rooms) and **New-block** (39 rooms) across floors `0`–`4`, with a building selector; in-app GitHub Releases updater (`knockit-v*`) and permanent release-keystore signing from `v0.0.3+`.
+- Native Kotlin student app (`app.knockit`, launcher label **`PinWhere`**) with a liquid-glass design system (Haze blur, OLED Dark + Morning Glass Light + System themes).
+- Swipable `Live` | `Floors` | `Settings` `HorizontalPager` synced continuously to the floating liquid-glass bottom nav bar.
+- Live professor feed over Supabase Realtime Phoenix WebSocket (`postgres_changes`) + 1s REST fallback polling, search, swipable dynamic floor capsules (`All | G | 1 | 2 | 3 | 4`), and pinning.
+- Persistent real **Last Location** shown on both faculty cards and detail sheets whenever a professor's location is not currently confirmed (both sharing ON with unknown location and sharing OFF/paused).
+- Room catalog and Floor Explorer cover both **Law-block** (34 rooms) and **New-block** (39 rooms) across floors `0`–`4` with a swipable building selector and expandable accordions; in-app GitHub Releases updater (`knockit-v*`, `PinWhere-v*.apk`) with permanent release-keystore signing.
 
 ## Supabase Architecture (Direct PostgREST, No Separate Backend)
 
 - **`public.survey_scans`** is the single raw survey table (`ssid`, `bssid`, `rssi_dbm`, `freq_mhz`, `building`, `floor`, `room`, `spot`) with indexes for BSSID and room lookup.
 - **`public.access_points`** is a live SQL view (`security_invoker = true`) computed directly from `public.survey_scans` with `ssid` and every scanned room (`>= 1` scan) — zero sync lag.
 - **`public.faculty_locations`** holds the live professor feed (12 columns; nullable `building`/`floor`/`room` when off or paused, plus `availability` and `note`), with public read, owner-scoped authenticated writes via `auth.uid()`, and `supabase_realtime` enabled.
-- **`public.locate_room(p_scans jsonb)`** implements `Cent-Med Cosine powed_e` over `public.survey_scans` for live scans; `locopin(prof.)` falls back to its bundled offline model if the RPC is unreachable.
+- **`public.locate_room(p_scans jsonb)`** implements `Cent-Med Cosine powed_e` over `public.survey_scans` for live scans; **PinHere** falls back to its bundled offline model if the RPC is unreachable.
 - Mobile clients connect directly over HTTPS PostgREST using only the publishable key (`sb_publishable_...`).
 - See [`supabase/README.md`](supabase/README.md) for migrations and security details, and [`docs/DATABASE_AND_MODEL.md`](docs/DATABASE_AND_MODEL.md) for the full schema and model spec.
 
@@ -71,12 +73,12 @@ scan_id,timestamp_ms,device_model,building,floor,room,spot,ssid,bssid,rssi_dbm,f
 | App | Tag Prefix | Latest Tag | APK Asset |
 | --- | --- | --- | --- |
 | Campus Mapper | `v0.0.x` | `v0.0.5` | `campus-mapper-0.0.5.apk` |
-| locopin(prof.) | `knock-v*` | `knock-v0.0.5` | `knock-0.0.5.apk` (newer builds: `locopin(prof.)-vX.Y.Z.apk`) |
-| locopin(stu.) | `knockit-v*` | `knockit-v0.0.3` | `knockit-v0.0.3.apk` |
+| **PinHere** | `knock-v*` | `knock-v0.0.14` | `PinHere-v0.0.14.apk` |
+| **PinWhere** | `knockit-v*` | `knockit-v0.0.10` | `PinWhere-v0.0.10.apk` |
 
 Pushing a matching tag triggers the app's workflow to run analysis/tests, build the release APK + SHA-256 checksum, and publish a GitHub Release (~4–8 minutes per run). See [`docs/RELEASE_AND_SIGNING.md`](docs/RELEASE_AND_SIGNING.md) for signing and publishing details.
 
-To install on Android: download the `.apk`, enable **Install unknown apps** for your browser or file manager, and grant the requested permissions. For Campus Mapper, enable **Precise Location** + **Nearby Wi-Fi Devices** and ensure system **Location** is on. If upgrading `locopin(stu.)` from `v0.0.1`/`v0.0.2` to `v0.0.3+`, uninstall once because signing moved to the permanent release keystore.
+To install on Android: download the `.apk`, enable **Install unknown apps** for your browser or file manager, and grant the requested permissions. For Campus Mapper, enable **Precise Location** + **Nearby Wi-Fi Devices** and ensure system **Location** is on. Both **PinHere** (`knock-v0.0.10+`) and **PinWhere** (`knockit-v0.0.3+`) use permanent release signing so future in-app updates install seamlessly in-place.
 
 ## Android Mapping Phone Tip
 

@@ -12,7 +12,7 @@ import app.knockit.ui.KnockitRoot
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
-        // System splash is a blank color canvas; the animated KNOCKIT splash overlay takes over on frame 1.
+        // System splash is a blank color canvas; the animated PinWhere splash overlay takes over on frame 1.
         installSplashScreen().setOnExitAnimationListener { it.remove() }
 
         applySystemBars(isDark = null)

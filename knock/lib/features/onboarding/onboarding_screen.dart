@@ -4,7 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../core/core.dart';
 import 'profile_setup_screen.dart';
 
-/// Streamlined 2-screen onboarding for **Knock**:
+/// Streamlined 2-screen onboarding for **PinHere**:
 /// 1. Set up your profile (name, department, email, optional title)
 /// 2. Combined consent & permissions explanation
 class OnboardingScreen extends ConsumerStatefulWidget {

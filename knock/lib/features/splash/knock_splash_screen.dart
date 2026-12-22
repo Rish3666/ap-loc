@@ -2,13 +2,21 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../core/core.dart';
 
-/// Quick, minimal cold-start launch overlay for **PinHere** (~`0.7 s`).
+/// Quick, minimal cold-start launch overlay for **PinHere** (~`620 ms`).
 ///
-/// Renders [destination] underneath inside an [IgnorePointer] so it is warm and
-/// ready on frame 1. Shows the matching [PinHereMark] + `PinHere` wordmark with
-/// a crisp fade + subtle scale (`0.94 -> 1.0`), then fades smoothly away.
+/// Renders [destination] underneath inside an [IgnorePointer] until exit starts.
+/// Choreography (GPU-composited `Transform` + `Opacity` only):
+/// - `0–300 ms`: anchored pin drops gently (`-14 -> 0`, scale `0.92 -> 1.0`),
+///   one thin `#2ECC71` ring ripple expands from behind the pin base ring, and
+///   the emerald inner dot pulses subtly (`0.55 -> 1.0`).
+/// - `120–340 ms`: crisp white `PinHere` wordmark (wrapped in transparent
+///   [Material] + `TextDecoration.none` to prevent yellow double underlines)
+///   slides up (`8 -> 0`) and fades in.
+/// - `420–620 ms`: overlay fades out (`1.0 -> 0.0`) with subtle forward zoom
+///   (`1.0 -> 1.04`) while [destination] settles (`translateY 10 -> 0`,
+///   `opacity 0 -> 1`), then unmounts cleanly.
 ///
-/// Tap anywhere to skip immediately. Respects `MediaQuery.disableAnimations`.
+/// Tap anywhere to skip. Respects `MediaQuery.disableAnimations`.
 class SplashDoor extends StatefulWidget {
   const SplashDoor({
     super.key,
@@ -27,7 +35,7 @@ class SplashDoor extends StatefulWidget {
 
 class _SplashDoorState extends State<SplashDoor>
     with SingleTickerProviderStateMixin {
-  static const int _fullMs = 700;
+  static const int _fullMs = 620;
   static const int _reducedMs = 900;
 
   late final AnimationController _controller;
@@ -86,74 +94,160 @@ class _SplashDoorState extends State<SplashDoor>
     super.dispose();
   }
 
+  double _interval(double t, double start, double end, [Curve curve = Curves.linear]) {
+    if (t <= start) return 0.0;
+    if (t >= end) return 1.0;
+    return curve.transform(((t - start) / (end - start)).clamp(0.0, 1.0));
+  }
+
   @override
   Widget build(BuildContext context) {
     if (_removed) {
       return widget.destination;
     }
 
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    final bg = isDark ? BwColors.black : BwColors.white;
-    final fg = isDark ? BwColors.white : BwColors.black;
-
     return Stack(
       fit: StackFit.expand,
       children: [
-        IgnorePointer(child: widget.destination),
-        GestureDetector(
-          key: const ValueKey<String>('knock_splash_overlay'),
-          behavior: HitTestBehavior.opaque,
-          onTap: _skipNow,
-          child: AnimatedOpacity(
-            opacity: _skipOpacity,
-            duration: const Duration(milliseconds: 140),
-            child: AnimatedBuilder(
-              animation: _controller,
-              builder: (context, child) {
-                final t = _controller.value;
-                // 0.00–0.32: fade & scale in, 0.32–0.70: brief hold, 0.70–1.00: fade out.
-                final double overlayAlpha;
-                if (t < 0.70) {
-                  overlayAlpha = 1.0;
-                } else {
-                  overlayAlpha = (1.0 - (t - 0.70) / 0.30).clamp(0.0, 1.0);
-                }
-                final double markIn = (t / 0.32).clamp(0.0, 1.0);
-                final double easedIn = Curves.easeOutCubic.transform(markIn);
-                final double scale = 0.94 + 0.06 * easedIn;
+        AnimatedBuilder(
+          animation: _controller,
+          builder: (context, child) {
+            final t = _controller.value;
+            // Subtle destination settle as the overlay exits (420–620 ms).
+            final exitT = _interval(t, 0.677, 1.0, Curves.easeOutCubic);
+            final exiting = t >= 0.677;
+            return IgnorePointer(
+              ignoring: !exiting,
+              child: Opacity(
+                opacity: t < 0.677 ? 1.0 : (0.0 + exitT).clamp(0.0, 1.0),
+                child: Transform.translate(
+                  offset: Offset(0, 10.0 * (1.0 - exitT)),
+                  child: child,
+                ),
+              ),
+            );
+          },
+          child: widget.destination,
+        ),
+        AnimatedBuilder(
+          animation: _controller,
+          builder: (context, _) {
+            final t = _controller.value;
+            final exiting = t >= 0.677;
+            final pinT = _interval(t, 0.0, 0.484, Curves.easeOutCubic);
+            final wordT = _interval(t, 0.194, 0.548, Curves.easeOutCubic);
+            final exitT = _interval(t, 0.677, 1.0, Curves.easeInOutCubic);
 
-                return ColoredBox(
-                  color: bg.withValues(alpha: overlayAlpha),
-                  child: Center(
-                    child: Opacity(
-                      opacity: (easedIn * overlayAlpha).clamp(0.0, 1.0),
-                      child: Transform.scale(
-                        scale: scale,
-                        child: child,
+            final overlayAlpha = (1.0 - exitT).clamp(0.0, 1.0);
+            final overlayScale = 1.0 + 0.04 * exitT;
+
+            final pinDropY = -14.0 * (1.0 - pinT);
+            final pinScale = 0.92 + 0.08 * pinT;
+            final dotOpacity = 0.55 + 0.45 * pinT;
+
+            final rippleScale = 0.8 + 0.95 * pinT;
+            final rippleOpacity = 0.65 * (1.0 - pinT);
+
+            final wordY = 8.0 * (1.0 - wordT);
+
+            return IgnorePointer(
+              ignoring: exiting,
+              child: GestureDetector(
+                key: const ValueKey<String>('knock_splash_overlay'),
+                behavior: HitTestBehavior.opaque,
+                onTap: _skipNow,
+                child: AnimatedOpacity(
+                  opacity: _skipOpacity,
+                  duration: const Duration(milliseconds: 140),
+                  child: RepaintBoundary(
+                    child: Material(
+                      type: MaterialType.transparency,
+                      child: Opacity(
+                        opacity: overlayAlpha,
+                        child: Transform.scale(
+                          scale: overlayScale,
+                          child: ColoredBox(
+                            color: BwColors.black,
+                            child: Center(
+                              child: Column(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  SizedBox(
+                                    width: 112,
+                                    height: 84,
+                                    child: Stack(
+                                      alignment: Alignment.center,
+                                      clipBehavior: Clip.none,
+                                      children: [
+                                        // One crisp thin emerald anchor ripple expanding behind pin base.
+                                        Positioned(
+                                          bottom: 8,
+                                          child: Opacity(
+                                            opacity: rippleOpacity.clamp(0.0, 1.0),
+                                            child: Transform.scale(
+                                              scale: rippleScale,
+                                              child: Container(
+                                                width: 56,
+                                                height: 20,
+                                                decoration: BoxDecoration(
+                                                  borderRadius: BorderRadius.circular(999),
+                                                  border: Border.all(
+                                                    color: KnockAccents.freeGreen,
+                                                    width: 1.5,
+                                                  ),
+                                                ),
+                                              ),
+                                            ),
+                                          ),
+                                        ),
+                                        Transform.translate(
+                                          offset: Offset(0, pinDropY),
+                                          child: Transform.scale(
+                                            scale: pinScale,
+                                            child: Opacity(
+                                              opacity: pinT.clamp(0.0, 1.0),
+                                              child: PinHereMark(
+                                                size: 64,
+                                                color: BwColors.white,
+                                                dotColor: KnockAccents.freeGreen
+                                                    .withValues(alpha: dotOpacity),
+                                              ),
+                                            ),
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                  const SizedBox(height: 14),
+                                  Transform.translate(
+                                    offset: Offset(0, wordY),
+                                    child: Opacity(
+                                      opacity: wordT.clamp(0.0, 1.0),
+                                      child: const Text(
+                                        KnockBrand.appName,
+                                        style: TextStyle(
+                                          color: BwColors.white,
+                                          fontSize: 32,
+                                          fontWeight: FontWeight.w900,
+                                          letterSpacing: -0.3,
+                                          decoration: TextDecoration.none,
+                                          decorationColor: Colors.transparent,
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ),
                       ),
                     ),
                   ),
-                );
-              },
-              child: RepaintBoundary(
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    PinHereMark(
-                      size: 64,
-                      color: fg,
-                      dotColor: KnockAccents.freeGreen,
-                    ),
-                    const SizedBox(height: BwSpace.m),
-                    Text(
-                      KnockBrand.appName,
-                      style: BwType.wordmark(fg, size: 36, spacing: 1.5),
-                    ),
-                  ],
                 ),
               ),
-            ),
-          ),
+            );
+          },
         ),
       ],
     );
