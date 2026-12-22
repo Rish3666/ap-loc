@@ -4,7 +4,8 @@ import 'dart:ui' show ImageFilter;
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:supabase_flutter/supabase_flutter.dart' show AuthState;
+import 'package:supabase_flutter/supabase_flutter.dart'
+    show AuthState, SupabaseClient;
 
 import 'core/core.dart';
 import 'features/diagnostics/diagnostics.dart';
@@ -214,6 +215,8 @@ class _ProfessorRootGate extends ConsumerStatefulWidget {
 
 class _ProfessorRootGateState extends ConsumerState<_ProfessorRootGate> {
   StreamSubscription<AuthState>? _authSub;
+  String? _checkedUserId;
+  bool _restoringProfile = false;
 
   @override
   void initState() {
@@ -221,7 +224,12 @@ class _ProfessorRootGateState extends ConsumerState<_ProfessorRootGate> {
     final client = ref.read(supabaseClientProvider);
     if (client != null) {
       _authSub = client.auth.onAuthStateChange.listen((_) {
-        if (mounted) setState(() {});
+        if (mounted) {
+          if (client.auth.currentSession == null) {
+            _checkedUserId = null;
+          }
+          setState(() {});
+        }
       });
     }
   }
@@ -230,6 +238,28 @@ class _ProfessorRootGateState extends ConsumerState<_ProfessorRootGate> {
   void dispose() {
     _authSub?.cancel();
     super.dispose();
+  }
+
+  void _ensureProfileChecked(SupabaseClient client) {
+    final user = client.auth.currentUser;
+    if (user == null || _restoringProfile || _checkedUserId == user.id) return;
+    _checkedUserId = user.id;
+    _restoringProfile = true;
+
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      if (!mounted) return;
+      try {
+        await ref.read(appPrefsProvider.notifier).restoreProfileFromSupabase(
+              client,
+              fallbackEmail: user.email ?? '',
+            );
+        await ref.read(professorProvider.notifier).refresh();
+      } finally {
+        if (mounted) {
+          setState(() => _restoringProfile = false);
+        }
+      }
+    });
   }
 
   @override
@@ -255,6 +285,32 @@ class _ProfessorRootGateState extends ConsumerState<_ProfessorRootGate> {
       ),
     );
     if (!ready) {
+      // Check Supabase right here inside the gate (fixes the race where
+      // onAuthStateChange unmounts AuthScreen before restore completes).
+      if (client != null && client.auth.currentSession != null) {
+        final userId = client.auth.currentUser?.id;
+        if (userId != null && _checkedUserId != userId) {
+          _ensureProfileChecked(client);
+          return const AuroraBackground(
+            child: Scaffold(
+              backgroundColor: Colors.transparent,
+              body: Center(
+                child: PinHereMark(size: 40),
+              ),
+            ),
+          );
+        }
+        if (_restoringProfile) {
+          return const AuroraBackground(
+            child: Scaffold(
+              backgroundColor: Colors.transparent,
+              body: Center(
+                child: PinHereMark(size: 40),
+              ),
+            ),
+          );
+        }
+      }
       return const _OnboardingRouteView();
     }
     return _KnockShell(onReplayIntro: widget.onReplayIntro);

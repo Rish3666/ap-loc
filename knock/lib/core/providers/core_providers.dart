@@ -148,19 +148,42 @@ class AppPrefsNotifier extends Notifier<AppPrefsState> {
     required String department,
     required String email,
   }) async {
+    final cleanTitle = title.trim();
+    final cleanName = fullName.trim();
+    final cleanDept = department.trim();
+    final cleanEmail = email.trim().toLowerCase();
+
     await _store.setProfile(
-      title: title,
-      fullName: fullName,
-      department: department,
-      email: email,
+      title: cleanTitle,
+      fullName: cleanName,
+      department: cleanDept,
+      email: cleanEmail,
     );
     state = state.copyWith(
-      profileTitle: title.trim(),
-      profileName: fullName.trim(),
-      profileDepartment: department.trim(),
-      profileEmail: email.trim().toLowerCase(),
+      profileTitle: cleanTitle,
+      profileName: cleanName,
+      profileDepartment: cleanDept,
+      profileEmail: cleanEmail,
     );
     ref.invalidate(professorProvider);
+
+    // Mirror profile into Supabase Auth user_metadata so signing in on a
+    // fresh install or after sign-out always restores it (even if no
+    // faculty_locations row exists yet).
+    final client = ref.read(supabaseClientProvider);
+    if (client != null && client.auth.currentSession != null) {
+      try {
+        await client.auth.updateUser(
+          UserAttributes(
+            data: <String, dynamic>{
+              'title': cleanTitle,
+              'full_name': cleanName,
+              'department': cleanDept,
+            },
+          ),
+        );
+      } catch (_) {}
+    }
   }
 
   Future<void> setProfileEmail(String email) async {
@@ -170,7 +193,8 @@ class AppPrefsNotifier extends Notifier<AppPrefsState> {
   }
 
   /// Fetches the signed-in professor's existing profile from Supabase
-  /// (`public.faculty_locations`) so returning accounts skip Profile Setup.
+  /// (`public.faculty_locations`, falling back to `user.userMetadata`) so
+  /// returning accounts skip Profile Setup.
   /// Returns `true` if a complete real profile was restored from the server.
   Future<bool> restoreProfileFromSupabase(
     SupabaseClient client, {
@@ -184,6 +208,7 @@ class AppPrefsNotifier extends Notifier<AppPrefsState> {
             .toLowerCase();
 
     try {
+      // 1) Try public.faculty_locations first.
       final row = await client
           .from(KnockSupabaseConfig.tableFacultyLocations)
           .select('faculty_name, department, availability, note')
@@ -191,37 +216,72 @@ class AppPrefsNotifier extends Notifier<AppPrefsState> {
           .maybeSingle()
           .timeout(const Duration(seconds: 6));
 
-      if (row == null) return false;
-
-      final rawName = (row['faculty_name'] as String? ?? '').trim();
-      final dept = (row['department'] as String? ?? '').trim();
-      if (rawName.isEmpty || dept.isEmpty) return false;
-
-      final parsed = splitProfessorDisplayName(rawName);
-      final availabilityRaw = (row['availability'] as String? ?? '').trim();
-      if (availabilityRaw.isNotEmpty) {
-        for (final value in Availability.values) {
-          if (value.label.toLowerCase() == availabilityRaw.toLowerCase()) {
-            await _store.setAvailability(value);
-            break;
+      if (row != null) {
+        final rawName = (row['faculty_name'] as String? ?? '').trim();
+        final dept = (row['department'] as String? ?? '').trim();
+        if (rawName.isNotEmpty && dept.isNotEmpty) {
+          final parsed = splitProfessorDisplayName(rawName);
+          final availabilityRaw = (row['availability'] as String? ?? '').trim();
+          if (availabilityRaw.isNotEmpty) {
+            for (final value in Availability.values) {
+              if (value.label.toLowerCase() == availabilityRaw.toLowerCase()) {
+                await _store.setAvailability(value);
+                break;
+              }
+            }
           }
+          final note = (row['note'] as String? ?? '').trim();
+          await _store.setNote(note);
+
+          await _store.setProfile(
+            title: parsed.title,
+            fullName: parsed.fullName,
+            department: dept,
+            email: resolvedEmail,
+          );
+          state = state.copyWith(
+            profileTitle: parsed.title,
+            profileName: parsed.fullName,
+            profileDepartment: dept,
+            profileEmail: resolvedEmail,
+          );
+          ref.invalidate(professorProvider);
+          await setConsentAccepted(true);
+          await completeOnboarding();
+          return true;
         }
       }
-      final note = (row['note'] as String? ?? '').trim();
-      await _store.setNote(note);
-
-      await saveProfile(
-        title: parsed.title,
-        fullName: parsed.fullName,
-        department: dept,
-        email: resolvedEmail,
-      );
-      await setConsentAccepted(true);
-      await completeOnboarding();
-      return true;
     } catch (_) {
-      return false;
+      // Fall through to user_metadata check below.
     }
+
+    // 2) Fall back to Supabase Auth user_metadata.
+    final meta = user.userMetadata;
+    if (meta != null) {
+      final metaName = (meta['full_name'] as String? ?? '').trim();
+      final metaDept = (meta['department'] as String? ?? '').trim();
+      final metaTitle = (meta['title'] as String? ?? '').trim();
+      if (metaName.isNotEmpty && metaDept.isNotEmpty) {
+        await _store.setProfile(
+          title: metaTitle,
+          fullName: metaName,
+          department: metaDept,
+          email: resolvedEmail,
+        );
+        state = state.copyWith(
+          profileTitle: metaTitle,
+          profileName: metaName,
+          profileDepartment: metaDept,
+          profileEmail: resolvedEmail,
+        );
+        ref.invalidate(professorProvider);
+        await setConsentAccepted(true);
+        await completeOnboarding();
+        return true;
+      }
+    }
+
+    return false;
   }
 
   Future<void> setConsentAccepted(bool value) async {
