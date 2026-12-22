@@ -1,0 +1,33 @@
+name: Sync Timetable from Gmail
+
+on:
+  workflow_dispatch:
+  # Runs every 4 hours (6 runs/day, ~180/month — well inside GitHub Free allowance).
+  schedule:
+    - cron: "0 */4 * * *"
+
+permissions:
+  contents: read
+
+jobs:
+  sync-timetable:
+    name: Poll Gmail and Sync Timetable to Supabase
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Run timetable importer
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SECRET_KEY: ${{ secrets.SUPABASE_SECRET_KEY }}
+          GMAIL_USER: ${{ secrets.GMAIL_USER }}
+          GMAIL_APP_PASSWORD: ${{ secrets.GMAIL_APP_PASSWORD }}
+        run: python scripts/import_timetable.py --gmail

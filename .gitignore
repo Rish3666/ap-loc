@@ -77,3 +77,4 @@ supabase/.branches/
 # Raw campus Wi-Fi dumps (keep only the synthetic schema sample)
 *.csv
 !data/sample_schema.csv
+timetable_preview.csv
