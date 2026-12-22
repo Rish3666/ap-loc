@@ -16,10 +16,13 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.awaitHorizontalTouchSlopOrCancellation
+import androidx.compose.foundation.gestures.horizontalDrag
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.interaction.collectIsPressedAsState
@@ -51,7 +54,11 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -64,6 +71,8 @@ import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.util.VelocityTracker
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -75,6 +84,7 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import app.knockit.ui.theme.Knockit
 import app.knockit.ui.theme.KnockitRadius
+import kotlinx.coroutines.launch
 import kotlin.math.abs
 import kotlin.math.roundToInt
 import kotlin.math.sign
@@ -92,33 +102,29 @@ fun StatusDot(
     modifier: Modifier = Modifier,
 ) {
     val reduceMotion = rememberReduceMotion()
-    val pulse = if (pulsing && !reduceMotion) {
+    val dotAlpha = if (pulsing && !reduceMotion) {
         val infinite = rememberInfiniteTransition(label = "statusPulse")
-        val t by infinite.animateFloat(
-            initialValue = 0f,
-            targetValue = 1f,
+        val a by infinite.animateFloat(
+            initialValue = 0.45f,
+            targetValue = 1.0f,
             animationSpec = infiniteRepeatable(
-                animation = tween(durationMillis = 1650, easing = LinearEasing),
-                repeatMode = RepeatMode.Restart,
+                animation = tween(durationMillis = 1200, easing = LinearEasing),
+                repeatMode = RepeatMode.Reverse,
             ),
-            label = "pulseT",
+            label = "pulseAlpha",
         )
-        t
+        a
     } else {
-        0f
+        1.0f
     }
 
-    Canvas(modifier.size(size * 2.2f)) {
-        val coreR = size.toPx() / 2f
-        if (pulsing && !reduceMotion) {
-            val haloR = coreR * (1f + pulse * 1.45f)
-            val haloA = ((1f - pulse) * 0.55f).coerceIn(0f, 1f)
-            drawCircle(color = color.copy(alpha = haloA), radius = haloR, center = center)
-        } else if (pulsing) {
-            drawCircle(color = color.copy(alpha = 0.28f), radius = coreR * 1.65f, center = center)
-        }
-        drawCircle(color = color, radius = coreR, center = center)
-    }
+    Box(
+        modifier = modifier
+            .size(size)
+            .graphicsLayer { alpha = dotAlpha }
+            .clip(CircleShape)
+            .background(color),
+    )
 }
 
 /**
@@ -282,9 +288,13 @@ fun <T> SegmentedGlassStrip(
 ) {
     val p = Knockit.colors
     val haptics = rememberKnockitHaptics()
+    val scope = rememberCoroutineScope()
     val density = LocalDensity.current
     val count = options.size.coerceAtLeast(1)
     val selectedIndex = options.indexOf(selected).coerceAtLeast(0)
+    val currentSelected by rememberUpdatedState(selectedIndex)
+    val currentOptions by rememberUpdatedState(options)
+    val currentOnSelect by rememberUpdatedState(onSelect)
     val inset = 4.dp
 
     BoxWithConstraints(
@@ -296,30 +306,84 @@ fun <T> SegmentedGlassStrip(
         val slotWidth = (maxWidth - inset * 2) / count
         val slotPx = with(density) { slotWidth.toPx() }.coerceAtLeast(1f)
         val insetPx = with(density) { inset.toPx() }
+        val maxX = slotPx * (count - 1)
         val lensX = remember { Animatable(selectedIndex * slotPx) }
         val lastSlot = remember { FloatArray(1) { slotPx } }
+        var dragging by remember { mutableStateOf(false) }
 
         LaunchedEffect(selectedIndex, slotPx) {
             val target = selectedIndex * slotPx
             if (lastSlot[0] != slotPx) {
                 lastSlot[0] = slotPx
                 lensX.snapTo(target)
-            } else {
+            } else if (!dragging) {
                 lensX.animateTo(target, KnockitMotion.LensSpring())
             }
         }
 
-        // Sliding liquid-glass lens pill
+        val dragScrubModifier = Modifier.pointerInput(slotPx, insetPx, count) {
+            awaitEachGesture {
+                val down = awaitFirstDown(requireUnconsumed = false)
+                try {
+                    val start = awaitHorizontalTouchSlopOrCancellation(down.id) { change, _ ->
+                        change.consume()
+                    } ?: return@awaitEachGesture
+                    dragging = true
+                    val startLeft = lensX.value
+                    val onLens = (down.position.x - insetPx) in startLeft..(startLeft + slotPx)
+                    val grab = if (onLens) down.position.x - insetPx - startLeft else slotPx / 2f
+                    var hovered = (startLeft / slotPx).roundToInt().coerceIn(0, count - 1)
+                    val tracker = VelocityTracker()
+
+                    fun follow(x: Float) {
+                        val target = (x - insetPx - grab).coerceIn(0f, maxX)
+                        val idx = (target / slotPx).roundToInt().coerceIn(0, count - 1)
+                        if (idx != hovered) {
+                            hovered = idx
+                            haptics.tick()
+                        }
+                        scope.launch { lensX.snapTo(target) }
+                    }
+
+                    tracker.addPosition(start.uptimeMillis, start.position)
+                    follow(start.position.x)
+                    horizontalDrag(start.id) { change ->
+                        tracker.addPosition(change.uptimeMillis, change.position)
+                        follow(change.position.x)
+                        change.consume()
+                    }
+                    val velocity = tracker.calculateVelocity().x.coerceIn(-slotPx * 10f, slotPx * 10f)
+                    val projected = (lensX.value + velocity * 0.06f).coerceIn(0f, maxX)
+                    val snapIndex = (projected / slotPx).roundToInt().coerceIn(0, count - 1)
+                    dragging = false
+                    haptics.tick()
+                    scope.launch {
+                        lensX.animateTo(
+                            snapIndex * slotPx,
+                            KnockitMotion.LensSpring(),
+                            initialVelocity = velocity,
+                        )
+                    }
+                    if (snapIndex != currentSelected) {
+                        currentOptions.getOrNull(snapIndex)?.let(currentOnSelect)
+                    }
+                } finally {
+                    dragging = false
+                }
+            }
+        }
+
+        // Sliding liquid-glass lens pill (GPU translationX only — zero layout thrashing).
         Box(
             modifier = Modifier
-                .offset { IntOffset((insetPx + lensX.value).roundToInt(), 0) }
                 .padding(vertical = inset)
                 .width(slotWidth)
                 .fillMaxHeight()
                 .graphicsLayer {
+                    translationX = insetPx + lensX.value
                     val speed = (abs(lensX.velocity) / 2200.dp.toPx()).coerceAtMost(1f)
-                    scaleX = 1f + speed * 0.14f
-                    scaleY = 1f - speed * 0.06f
+                    scaleX = 1f + speed * 0.10f
+                    scaleY = 1f - speed * 0.04f
                 }
                 .clip(KnockitRadius.CapsuleShape)
                 .background(Brush.verticalGradient(listOf(p.lensTop, p.lensBottom)))
@@ -330,6 +394,7 @@ fun <T> SegmentedGlassStrip(
         Row(
             modifier = Modifier
                 .fillMaxSize()
+                .then(dragScrubModifier)
                 .padding(horizontal = inset),
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -341,7 +406,7 @@ fun <T> SegmentedGlassStrip(
                     modifier = Modifier
                         .weight(1f)
                         .fillMaxHeight()
-                        .pressScale(src, 0.92f)
+                        .pressScale(src, 0.94f)
                         .selectable(
                             selected = idx == selectedIndex,
                             interactionSource = src,

@@ -1,11 +1,23 @@
 package app.knockit.ui.screens
 
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.awaitHorizontalTouchSlopOrCancellation
+import androidx.compose.foundation.gestures.horizontalDrag
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -28,7 +40,6 @@ import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
-import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -43,6 +54,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -50,9 +62,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import app.knockit.data.CampusFloor
 import app.knockit.data.CampusRoomCatalog
@@ -129,11 +144,60 @@ fun FloorsScreen(
     }
 
     val totalLive = liveByFloor.values.sumOf { it.size }
+    val buildings = CampusRoomCatalog.buildings
+    val selectedBlockIdx = buildings.indexOf(selectedBuilding).coerceAtLeast(0)
+    val currentBlockIdx by rememberUpdatedState(selectedBlockIdx)
+    val haptics = rememberKnockitHaptics()
+    val density = LocalDensity.current
+    val swipeThresholdPx = with(density) { 44.dp.toPx() }
+
+    // Edge-aware directional gesture:
+    // - Swipe left on Law-block -> New-block (consumes drag).
+    // - Swipe right on New-block -> Law-block (consumes drag).
+    // - Swipe right on Law-block -> unconsumed (hands off cleanly to Live).
+    // - Swipe left on New-block -> unconsumed (hands off cleanly to Settings).
+    val blockSwipeModifier = Modifier.pointerInput(swipeThresholdPx) {
+        awaitEachGesture {
+            val down = awaitFirstDown(requireUnconsumed = false)
+            val start = awaitHorizontalTouchSlopOrCancellation(down.id) { change, overX ->
+                val idx = currentBlockIdx
+                val lastIdx = buildings.lastIndex
+                val movingLeft = overX < 0f
+                val canStep = (movingLeft && idx < lastIdx) || (!movingLeft && idx > 0)
+                if (canStep) {
+                    change.consume()
+                }
+            } ?: return@awaitEachGesture
+
+            val initialDx = start.position.x - down.position.x
+            val idx = currentBlockIdx
+            val lastIdx = buildings.lastIndex
+            val movingLeft = initialDx < 0f
+            val canStep = (movingLeft && idx < lastIdx) || (!movingLeft && idx > 0)
+            if (!canStep) return@awaitEachGesture
+
+            var totalDx = initialDx
+            horizontalDrag(start.id) { change ->
+                totalDx += change.position.x - change.previousPosition.x
+                change.consume()
+            }
+
+            if (totalDx <= -swipeThresholdPx && idx < lastIdx) {
+                haptics.tick()
+                selectedBuildingName = buildings[idx + 1].name
+            } else if (totalDx >= swipeThresholdPx && idx > 0) {
+                haptics.tick()
+                selectedBuildingName = buildings[idx - 1].name
+            }
+        }
+    }
 
     StaggerHost("floors") {
         LazyColumn(
             state = listState,
-            modifier = modifier.fillMaxSize(),
+            modifier = modifier
+                .fillMaxSize()
+                .then(blockSwipeModifier),
             contentPadding = PaddingValues(
                 start = 16.dp,
                 end = 16.dp,
@@ -163,38 +227,66 @@ fun FloorsScreen(
                 )
             }
 
-            item(key = "floors_section_label") {
-                SectionLabel(
-                    text = "${selectedBuilding.name} Directory",
-                    trailing = "${selectedBuilding.totalRooms} rooms",
-                    modifier = Modifier
-                        .padding(top = 6.dp)
-                        .staggeredReveal(2),
-                )
-            }
-
-            itemsIndexed(
-                items = floors,
-                key = { _, floor -> "floor_${floor.code}" },
-            ) { index, floor ->
-                val facultyOnFloor = liveByFloor[floor.code].orEmpty()
-                val isExpanded = floor.code in expandedCodes
-                FloorAccordionCard(
-                    floor = floor,
-                    liveFaculty = facultyOnFloor,
-                    pinnedIds = pinnedIds,
-                    nowMs = nowMs,
-                    expanded = isExpanded,
-                    onToggleExpand = {
-                        expandedCodes = if (isExpanded) {
-                            expandedCodes - floor.code
-                        } else {
-                            expandedCodes + floor.code
-                        }
+            item(key = "floors_directory_list") {
+                AnimatedContent(
+                    targetState = selectedBuilding.name,
+                    transitionSpec = {
+                        val fromIdx = buildings.indexOfFirst { it.name == initialState }.coerceAtLeast(0)
+                        val toIdx = buildings.indexOfFirst { it.name == targetState }.coerceAtLeast(0)
+                        val dir = if (toIdx >= fromIdx) 1 else -1
+                        val slideSpec = tween<IntOffset>(180, easing = FastOutSlowInEasing)
+                        val fadeSpec = tween<Float>(180, easing = FastOutSlowInEasing)
+                        (slideInHorizontally(slideSpec) { (24.dp.toPx() * dir).toInt() } + fadeIn(fadeSpec)) togetherWith
+                            (slideOutHorizontally(slideSpec) { (-24.dp.toPx() * dir).toInt() } + fadeOut(fadeSpec))
                     },
-                    onFacultyClick = onFacultyClick,
-                    modifier = Modifier.staggeredReveal(index + 3),
-                )
+                    label = "blockSwitchSlide",
+                ) { buildingKey ->
+                    val activeBuilding = CampusRoomCatalog.building(buildingKey)
+                        ?: CampusRoomCatalog.buildings.first()
+                    val activeCanonical = CampusRoomCatalog.normalizeBuilding(activeBuilding.name)
+                    val activeLiveByFloor = remember(locations, activeCanonical) {
+                        locations
+                            .filter {
+                                it.isLive &&
+                                    !it.floor.isNullOrBlank() &&
+                                    CampusRoomCatalog.normalizeBuilding(it.building) == activeCanonical
+                            }
+                            .groupBy { normalizeFloorCode(it.floor) }
+                            .mapValues { (_, list) ->
+                                list.sortedWith(
+                                    compareByDescending<FacultyLocation> { it.facultyId in pinnedIds }
+                                        .thenByDescending { it.confidence }
+                                        .thenBy { it.facultyName.lowercase() },
+                                )
+                            }
+                    }
+                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        SectionLabel(
+                            text = "${activeBuilding.name} Directory",
+                            trailing = "${activeBuilding.totalRooms} rooms",
+                            modifier = Modifier.padding(top = 6.dp),
+                        )
+                        activeBuilding.floors.forEach { floor ->
+                            val facultyOnFloor = activeLiveByFloor[floor.code].orEmpty()
+                            val isExpanded = floor.code in expandedCodes
+                            FloorAccordionCard(
+                                floor = floor,
+                                liveFaculty = facultyOnFloor,
+                                pinnedIds = pinnedIds,
+                                nowMs = nowMs,
+                                expanded = isExpanded,
+                                onToggleExpand = {
+                                    expandedCodes = if (isExpanded) {
+                                        expandedCodes - floor.code
+                                    } else {
+                                        expandedCodes + floor.code
+                                    }
+                                },
+                                onFacultyClick = onFacultyClick,
+                            )
+                        }
+                    }
+                }
             }
         }
     }
@@ -281,6 +373,7 @@ private fun FloorAccordionCard(
     Column(
         modifier = modifier
             .fillMaxWidth()
+            .animateContentSize(spring(stiffness = 500f, dampingRatio = 1f))
             .glassCard(elevated = expanded),
     ) {
         // Accordion header

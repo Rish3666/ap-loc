@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -250,7 +251,29 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
                         child: Text(greeting, style: BwType.greeting(p.fg)),
                       ),
                       const SizedBox(height: BwSpace.xxs),
-                      Text(statusLine, style: BwType.monoMeta(p.fgMuted)),
+                      AnimatedSwitcher(
+                        duration: BwMotion.resolve(
+                          context,
+                          const Duration(milliseconds: 180),
+                        ),
+                        switchInCurve: BwMotion.curve,
+                        switchOutCurve: BwMotion.curve,
+                        transitionBuilder: (child, anim) => FadeTransition(
+                          opacity: anim,
+                          child: SlideTransition(
+                            position: Tween<Offset>(
+                              begin: const Offset(0, 0.2),
+                              end: Offset.zero,
+                            ).animate(anim),
+                            child: child,
+                          ),
+                        ),
+                        child: Align(
+                          key: ValueKey<String>(statusLine),
+                          alignment: Alignment.centerLeft,
+                          child: Text(statusLine, style: BwType.monoMeta(p.fgMuted)),
+                        ),
+                      ),
                       const SizedBox(height: BwSpace.l),
                       const SectionLabel('SHARING'),
                       const SizedBox(height: BwSpace.s),
@@ -289,19 +312,11 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
                       const SizedBox(height: BwSpace.l),
                       const SectionLabel('AVAILABILITY'),
                       const SizedBox(height: BwSpace.s),
-                      Wrap(
-                        spacing: BwSpace.s,
-                        runSpacing: BwSpace.s,
-                        children: [
-                          for (final option in Availability.values)
-                            _AvailabilityChip(
-                              availability: option,
-                              selected: prof.availability == option,
-                              onTap: () => ref
-                                  .read(professorProvider.notifier)
-                                  .setAvailability(option),
-                            ),
-                        ],
+                      _AvailabilitySlidingPill(
+                        selected: prof.availability,
+                        onSelected: (option) => ref
+                            .read(professorProvider.notifier)
+                            .setAvailability(option),
                       ),
                       const SizedBox(height: BwSpace.l),
                       const SectionLabel('NOTE'),
@@ -341,6 +356,41 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
   }
 }
 
+class _PressScaleTile extends StatefulWidget {
+  const _PressScaleTile({
+    required this.onTap,
+    required this.child,
+  });
+
+  final VoidCallback onTap;
+  final Widget child;
+
+  @override
+  State<_PressScaleTile> createState() => _PressScaleTileState();
+}
+
+class _PressScaleTileState extends State<_PressScaleTile> {
+  bool _pressed = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final duration = BwMotion.resolve(context, BwMotion.fast);
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTapDown: (_) => setState(() => _pressed = true),
+      onTapUp: (_) => setState(() => _pressed = false),
+      onTapCancel: () => setState(() => _pressed = false),
+      onTap: widget.onTap,
+      child: AnimatedScale(
+        scale: _pressed ? 0.97 : 1.0,
+        duration: duration,
+        curve: BwMotion.curve,
+        child: widget.child,
+      ),
+    );
+  }
+}
+
 class _SharingGlassTile extends StatelessWidget {
   const _SharingGlassTile({
     required this.value,
@@ -360,9 +410,11 @@ class _SharingGlassTile extends StatelessWidget {
       excludeSemantics: true,
       label: 'Sharing. $stateText',
       onTap: () => onChanged(!value),
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onTap: () => onChanged(!value),
+      child: _PressScaleTile(
+        onTap: () {
+          HapticFeedback.selectionClick();
+          onChanged(!value);
+        },
         child: GlassCard(
           radius: BwRadius.tile,
           child: Column(
@@ -415,9 +467,11 @@ class _PauseGlassTile extends StatelessWidget {
       excludeSemantics: true,
       label: isPaused ? '$pauseLabel. Resume.' : 'Pause sharing.',
       onTap: onTap,
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onTap: onTap,
+      child: _PressScaleTile(
+        onTap: () {
+          HapticFeedback.selectionClick();
+          onTap();
+        },
         child: GlassCard(
           radius: BwRadius.tile,
           child: Column(
@@ -468,24 +522,203 @@ class _PauseGlassTile extends StatelessWidget {
   }
 }
 
-class _AvailabilityChip extends StatelessWidget {
-  const _AvailabilityChip({
-    required this.availability,
+/// Dark glass capsule track with a GPU-translated sliding pill thumb for
+/// [Availability] supporting both tap and 1:1 horizontal drag-scrubbing.
+class _AvailabilitySlidingPill extends StatefulWidget {
+  const _AvailabilitySlidingPill({
     required this.selected,
-    required this.onTap,
+    required this.onSelected,
   });
 
-  final Availability availability;
-  final bool selected;
-  final VoidCallback onTap;
+  final Availability selected;
+  final ValueChanged<Availability> onSelected;
+
+  @override
+  State<_AvailabilitySlidingPill> createState() =>
+      _AvailabilitySlidingPillState();
+}
+
+class _AvailabilitySlidingPillState extends State<_AvailabilitySlidingPill>
+    with SingleTickerProviderStateMixin {
+  static const List<Availability> _options = Availability.values;
+  static const double _inset = 4.0;
+  static const double _trackHeight = 52.0;
+
+  late final AnimationController _snapController;
+  double _currentIndex = 0.0;
+  double _snapFrom = 0.0;
+  double _snapTo = 0.0;
+  bool _dragging = false;
+  int _lastHapticIndex = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    _currentIndex = _options.indexOf(widget.selected).toDouble();
+    _lastHapticIndex = _currentIndex.round();
+    _snapController = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 180),
+    )..addListener(() {
+        final t = Curves.easeOutCubic.transform(_snapController.value);
+        setState(() {
+          _currentIndex = _snapFrom + (_snapTo - _snapFrom) * t;
+        });
+      });
+  }
+
+  @override
+  void didUpdateWidget(covariant _AvailabilitySlidingPill oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.selected != widget.selected && !_dragging) {
+      _animateTo(_options.indexOf(widget.selected).toDouble());
+    }
+  }
+
+  void _animateTo(double target) {
+    final reduceMotion = MediaQuery.disableAnimationsOf(context);
+    if (reduceMotion) {
+      _snapController.stop();
+      setState(() => _currentIndex = target);
+      return;
+    }
+    _snapFrom = _currentIndex;
+    _snapTo = target;
+    _snapController.forward(from: 0.0);
+  }
+
+  void _selectIndex(int idx) {
+    final clamped = idx.clamp(0, _options.length - 1);
+    final option = _options[clamped];
+    HapticFeedback.selectionClick();
+    _animateTo(clamped.toDouble());
+    if (option != widget.selected) {
+      widget.onSelected(option);
+    }
+  }
+
+  @override
+  void dispose() {
+    _snapController.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
     final p = context.bw;
-    final duration = BwMotion.resolve(context, BwMotion.control);
-    final colors = availabilityChipColors(availability);
-    final bg = selected ? colors.bg : p.glassFill;
-    final fg = selected ? colors.fg : p.fg;
+    final count = _options.length;
+    final nearestIdx = _currentIndex.round().clamp(0, count - 1);
+    final activeColors = availabilityChipColors(_options[nearestIdx]);
+
+    return RepaintBoundary(
+      child: Container(
+        height: _trackHeight,
+        padding: const EdgeInsets.all(_inset),
+        decoration: BoxDecoration(
+          color: p.glassFill,
+          borderRadius: BwRadius.pillBorder,
+          border: Border.all(color: p.glassBorder, width: BwBorder.width),
+        ),
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            final slotWidth = constraints.maxWidth / count;
+
+            return GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onHorizontalDragStart: (details) {
+                _snapController.stop();
+                _dragging = true;
+                final idx = ((details.localPosition.dx - slotWidth * 0.5) /
+                        slotWidth)
+                    .clamp(0.0, (count - 1).toDouble());
+                _lastHapticIndex = idx.round();
+                setState(() => _currentIndex = idx);
+              },
+              onHorizontalDragUpdate: (details) {
+                final next =
+                    (_currentIndex + details.delta.dx / slotWidth)
+                        .clamp(0.0, (count - 1).toDouble());
+                final hovered = next.round();
+                if (hovered != _lastHapticIndex) {
+                  _lastHapticIndex = hovered;
+                  HapticFeedback.selectionClick();
+                }
+                setState(() => _currentIndex = next);
+              },
+              onHorizontalDragEnd: (_) {
+                _dragging = false;
+                final snapIdx = _currentIndex.round().clamp(0, count - 1);
+                _selectIndex(snapIdx);
+              },
+              onHorizontalDragCancel: () {
+                _dragging = false;
+                _animateTo(_options.indexOf(widget.selected).toDouble());
+              },
+              child: Stack(
+                children: [
+                  Transform.translate(
+                    offset: Offset(_currentIndex * slotWidth, 0),
+                    child: AnimatedContainer(
+                      duration: BwMotion.resolve(
+                        context,
+                        const Duration(milliseconds: 180),
+                      ),
+                      curve: Curves.easeOutCubic,
+                      width: slotWidth,
+                      height: double.infinity,
+                      decoration: BoxDecoration(
+                        color: activeColors.bg,
+                        borderRadius: BwRadius.pillBorder,
+                      ),
+                    ),
+                  ),
+                  Row(
+                    children: [
+                      for (var i = 0; i < count; i++)
+                        Expanded(
+                          child: _AvailabilitySegmentLabel(
+                            availability: _options[i],
+                            proximity: (1.0 - (_currentIndex - i).abs())
+                                .clamp(0.0, 1.0),
+                            selected: widget.selected == _options[i],
+                            activeFg: activeColors.fg,
+                            idleFg: p.fgMuted,
+                            onTap: () => _selectIndex(i),
+                          ),
+                        ),
+                    ],
+                  ),
+                ],
+              ),
+            );
+          },
+        ),
+      ),
+    );
+  }
+}
+
+class _AvailabilitySegmentLabel extends StatelessWidget {
+  const _AvailabilitySegmentLabel({
+    required this.availability,
+    required this.proximity,
+    required this.selected,
+    required this.activeFg,
+    required this.idleFg,
+    required this.onTap,
+  });
+
+  final Availability availability;
+  final double proximity;
+  final bool selected;
+  final Color activeFg;
+  final Color idleFg;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final color = Color.lerp(idleFg, activeFg, proximity) ?? idleFg;
+    final emphasized = proximity > 0.5;
 
     return Semantics(
       button: true,
@@ -496,43 +729,34 @@ class _AvailabilityChip extends StatelessWidget {
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
         onTap: onTap,
-        child: AnimatedContainer(
-          duration: duration,
-          curve: BwMotion.curve,
-          constraints: const BoxConstraints(minHeight: BwSpace.touchMin),
-          padding: const EdgeInsets.symmetric(
-            horizontal: BwSpace.m,
-            vertical: BwSpace.s,
-          ),
-          decoration: BoxDecoration(
-            color: bg,
-            borderRadius: BwRadius.pillBorder,
-            border: selected
-                ? null
-                : Border.all(color: p.glassBorder, width: BwBorder.width),
-          ),
-          child: AnimatedSize(
-            duration: duration,
-            curve: BwMotion.curve,
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                if (selected) ...[
-                  Container(
-                    width: 8,
-                    height: 8,
-                    decoration: BoxDecoration(
-                      color: fg,
-                      shape: BoxShape.circle,
+        child: Center(
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 2),
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  if (emphasized) ...[
+                    Container(
+                      width: 6,
+                      height: 6,
+                      decoration: BoxDecoration(
+                        color: color,
+                        shape: BoxShape.circle,
+                      ),
                     ),
+                    const SizedBox(width: 4),
+                  ],
+                  Text(
+                    availability.label,
+                    maxLines: 1,
+                    style: emphasized
+                        ? BwType.captionStrong(color)
+                        : BwType.caption(color),
                   ),
-                  const SizedBox(width: BwSpace.s),
                 ],
-                Text(
-                  availability.label,
-                  style: selected ? BwType.bodyStrong(fg) : BwType.body(fg),
-                ),
-              ],
+              ),
             ),
           ),
         ),

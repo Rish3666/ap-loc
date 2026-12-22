@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- PinHere Material You monochrome silhouette (single color, no accent) -->
+    <path
+        android:strokeColor="#FFFFFF"
+        android:strokeWidth="3.4"
+        android:strokeLineCap="round"
+        android:fillColor="#00000000"
+        android:pathData="M34,74.5 A20,6.5 0 1,0 74,74.5 A20,6.5 0 1,0 34,74.5" />
+    <path
+        android:fillColor="#FFFFFF"
+        android:fillType="evenOdd"
+        android:pathData="M54,27 C43.5,27 35,35.4 35,45.8 C35,58.6 50.6,72.2 52.8,74.1 C53.5,74.7 54.5,74.7 55.2,74.1 C57.4,72.2 73,58.6 73,45.8 C73,35.4 64.5,27 54,27 Z M54,53.5 C49.6,53.5 46,49.9 46,45.5 C46,41.1 49.6,37.5 54,37.5 C58.4,37.5 62,41.1 62,45.5 C62,49.9 58.4,53.5 54,53.5 Z" />
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M54,40.2 A5.3,5.3 0 1,0 54,50.8 A5.3,5.3 0 1,0 54,40.2 Z" />
+</vector>

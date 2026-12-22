@@ -289,45 +289,65 @@ class _KnockShell extends ConsumerStatefulWidget {
 }
 
 class _KnockShellState extends ConsumerState<_KnockShell> {
+  late final PageController _pageController;
   int _selectedIndex = 0;
 
+  @override
+  void initState() {
+    super.initState();
+    _pageController = PageController(initialPage: 0);
+  }
+
+  @override
+  void dispose() {
+    _pageController.dispose();
+    super.dispose();
+  }
+
   void _selectTab(int index) {
-    if (_selectedIndex == index) return;
+    if (_selectedIndex == index && !_pageController.hasClients) return;
+    HapticFeedback.selectionClick();
     setState(() => _selectedIndex = index);
+    if (_pageController.hasClients) {
+      final duration = BwMotion.resolve(context, BwMotion.control);
+      if (duration == Duration.zero) {
+        _pageController.jumpToPage(index);
+      } else {
+        _pageController.animateToPage(
+          index,
+          duration: duration,
+          curve: BwMotion.curve,
+        );
+      }
+    }
   }
 
   @override
   Widget build(BuildContext context) {
-    final tabDuration = BwMotion.resolve(context, BwMotion.tab);
-
     return AuroraBackground(
       child: Scaffold(
         backgroundColor: Colors.transparent,
         extendBody: true,
-        body: IndexedStack(
-          index: _selectedIndex,
+        body: PageView(
+          controller: _pageController,
+          physics: const ClampingScrollPhysics(),
+          onPageChanged: (index) {
+            if (_selectedIndex != index) {
+              setState(() => _selectedIndex = index);
+            }
+          },
           children: [
-            _TabTransitionWrapper(
-              visible: _selectedIndex == 0,
-              duration: tabDuration,
-              hiddenOffset: const Offset(-0.08, 0),
-              child: HomeScreen(
-                onOpenPauseSheet: () => showPauseSharingSheet(context, ref),
-              ),
+            HomeScreen(
+              onOpenPauseSheet: () => showPauseSharingSheet(context, ref),
             ),
-            _TabTransitionWrapper(
-              visible: _selectedIndex == 1,
-              duration: tabDuration,
-              hiddenOffset: const Offset(0.08, 0),
-              child: SettingsScreen(
-                onEditProfile: () => Navigator.of(context)
-                    .pushNamed(ProfessorRoutes.editProfile),
-                onOpenDiagnostics: () => Navigator.of(context)
-                    .pushNamed(ProfessorRoutes.diagnostics),
-                onReplayIntro: widget.onReplayIntro,
-                onSignedOut: () => Navigator.of(context)
-                    .popUntil((Route<dynamic> route) => route.isFirst),
-              ),
+            SettingsScreen(
+              onEditProfile: () => Navigator.of(context)
+                  .pushNamed(ProfessorRoutes.editProfile),
+              onOpenDiagnostics: () => Navigator.of(context)
+                  .pushNamed(ProfessorRoutes.diagnostics),
+              onReplayIntro: widget.onReplayIntro,
+              onSignedOut: () => Navigator.of(context)
+                  .popUntil((Route<dynamic> route) => route.isFirst),
             ),
           ],
         ),
@@ -339,6 +359,7 @@ class _KnockShellState extends ConsumerState<_KnockShell> {
             BwSpace.navMargin + MediaQuery.viewPaddingOf(context).bottom,
           ),
           child: _KnockFloatingNav(
+            pageController: _pageController,
             selectedIndex: _selectedIndex,
             onSelected: _selectTab,
           ),
@@ -348,48 +369,28 @@ class _KnockShellState extends ConsumerState<_KnockShell> {
   }
 }
 
-class _TabTransitionWrapper extends StatelessWidget {
-  const _TabTransitionWrapper({
-    required this.visible,
-    required this.duration,
-    required this.hiddenOffset,
-    required this.child,
-  });
-
-  final bool visible;
-  final Duration duration;
-  final Offset hiddenOffset;
-  final Widget child;
-
-  @override
-  Widget build(BuildContext context) {
-    return AnimatedOpacity(
-      opacity: visible ? 1.0 : 0.0,
-      duration: duration,
-      curve: BwMotion.curve,
-      child: AnimatedSlide(
-        offset: visible ? Offset.zero : hiddenOffset,
-        duration: duration,
-        curve: BwMotion.curve,
-        child: child,
-      ),
-    );
-  }
-}
-
-class _KnockFloatingNav extends StatelessWidget {
+class _KnockFloatingNav extends StatefulWidget {
   const _KnockFloatingNav({
+    required this.pageController,
     required this.selectedIndex,
     required this.onSelected,
   });
 
+  final PageController pageController;
   final int selectedIndex;
   final ValueChanged<int> onSelected;
 
   @override
+  State<_KnockFloatingNav> createState() => _KnockFloatingNavState();
+}
+
+class _KnockFloatingNavState extends State<_KnockFloatingNav> {
+  double? _dragOffset;
+  int _lastHapticIndex = 0;
+
+  @override
   Widget build(BuildContext context) {
     final p = context.bw;
-    final animDuration = BwMotion.resolve(context, BwMotion.nav);
 
     return Center(
       heightFactor: 1,
@@ -399,61 +400,117 @@ class _KnockFloatingNav extends StatelessWidget {
           minHeight: BwSpace.navHeight,
           maxHeight: BwSpace.navHeight,
         ),
-        child: ClipRRect(
-          borderRadius: BwRadius.pillBorder,
-          child: BackdropFilter(
-            filter: ImageFilter.blur(sigmaX: 24, sigmaY: 24),
-            child: Container(
-              height: BwSpace.navHeight,
-              padding: const EdgeInsets.all(6),
-              decoration: BoxDecoration(
-                color: p.glassFill,
-                borderRadius: BwRadius.pillBorder,
-                border: Border.all(
-                  color: p.glassBorder,
-                  width: BwBorder.width,
+        child: RepaintBoundary(
+          child: ClipRRect(
+            borderRadius: BwRadius.pillBorder,
+            child: BackdropFilter(
+              filter: ImageFilter.blur(sigmaX: 24, sigmaY: 24),
+              child: Container(
+                height: BwSpace.navHeight,
+                padding: const EdgeInsets.all(6),
+                decoration: BoxDecoration(
+                  color: p.glassFill,
+                  borderRadius: BwRadius.pillBorder,
+                  border: Border.all(
+                    color: p.glassBorder,
+                    width: BwBorder.width,
+                  ),
                 ),
-              ),
-              child: Stack(
-                children: [
-                  AnimatedAlign(
-                    duration: animDuration,
-                    curve: BwMotion.curve,
-                    alignment: selectedIndex == 0
-                        ? Alignment.centerLeft
-                        : Alignment.centerRight,
-                    child: FractionallySizedBox(
-                      widthFactor: 0.5,
-                      heightFactor: 1.0,
-                      child: DecoratedBox(
-                        decoration: BoxDecoration(
-                          color: p.selectedPillFill,
-                          borderRadius: BwRadius.pillBorder,
-                        ),
+                child: LayoutBuilder(
+                  builder: (context, constraints) {
+                    final slotWidth = constraints.maxWidth / 2;
+
+                    return GestureDetector(
+                      behavior: HitTestBehavior.translucent,
+                      onHorizontalDragStart: (details) {
+                        final idx = widget.selectedIndex.clamp(0, 1);
+                        _lastHapticIndex = idx;
+                        setState(() => _dragOffset = idx.toDouble());
+                      },
+                      onHorizontalDragUpdate: (details) {
+                        final next =
+                            ((_dragOffset ?? widget.selectedIndex.toDouble()) +
+                                    details.delta.dx / slotWidth)
+                                .clamp(0.0, 1.0);
+                        final hovered = next.round();
+                        if (hovered != _lastHapticIndex) {
+                          _lastHapticIndex = hovered;
+                          HapticFeedback.selectionClick();
+                        }
+                        if (widget.pageController.hasClients) {
+                          final maxExtent =
+                              widget.pageController.position.maxScrollExtent;
+                          widget.pageController.jumpTo(next * maxExtent);
+                        }
+                        setState(() => _dragOffset = next);
+                      },
+                      onHorizontalDragEnd: (_) {
+                        final snapIndex =
+                            (_dragOffset ?? widget.selectedIndex.toDouble())
+                                .round()
+                                .clamp(0, 1);
+                        setState(() => _dragOffset = null);
+                        widget.onSelected(snapIndex);
+                      },
+                      onHorizontalDragCancel: () {
+                        setState(() => _dragOffset = null);
+                      },
+                      child: Stack(
+                        children: [
+                          AnimatedBuilder(
+                            animation: widget.pageController,
+                            builder: (context, child) {
+                              double page = widget.selectedIndex.toDouble();
+                              if (_dragOffset != null) {
+                                page = _dragOffset!;
+                              } else if (widget.pageController.hasClients &&
+                                  widget.pageController.position
+                                      .haveDimensions) {
+                                page = (widget.pageController.page ??
+                                        widget.selectedIndex.toDouble())
+                                    .clamp(0.0, 1.0);
+                              }
+                              return Transform.translate(
+                                offset: Offset(page * slotWidth, 0),
+                                child: child,
+                              );
+                            },
+                            child: SizedBox(
+                              width: slotWidth,
+                              height: double.infinity,
+                              child: DecoratedBox(
+                                decoration: BoxDecoration(
+                                  color: p.selectedPillFill,
+                                  borderRadius: BwRadius.pillBorder,
+                                ),
+                              ),
+                            ),
+                          ),
+                          Row(
+                            children: [
+                              Expanded(
+                                child: _NavItem(
+                                  icon: Icons.home_rounded,
+                                  label: 'Home',
+                                  selected: widget.selectedIndex == 0,
+                                  onTap: () => widget.onSelected(0),
+                                ),
+                              ),
+                              Expanded(
+                                child: _NavItem(
+                                  icon: Icons.settings_rounded,
+                                  label: 'Settings',
+                                  selected: widget.selectedIndex == 1,
+                                  onTap: () => widget.onSelected(1),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ],
                       ),
-                    ),
-                  ),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: _NavItem(
-                          icon: Icons.home_rounded,
-                          label: 'Home',
-                          selected: selectedIndex == 0,
-                          onTap: () => onSelected(0),
-                        ),
-                      ),
-                      Expanded(
-                        child: _NavItem(
-                          icon: Icons.settings_rounded,
-                          label: 'Settings',
-                          selected: selectedIndex == 1,
-                          onTap: () => onSelected(1),
-                        ),
-                      ),
-                    ],
-                  ),
-                ],
+                    );
+                  },
+                ),
               ),
             ),
           ),

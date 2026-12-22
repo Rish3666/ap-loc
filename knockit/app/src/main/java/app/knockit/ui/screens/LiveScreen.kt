@@ -1,10 +1,20 @@
 package app.knockit.ui.screens
 
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.awaitHorizontalTouchSlopOrCancellation
+import androidx.compose.foundation.gestures.horizontalDrag
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -36,16 +46,23 @@ import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.material3.pulltorefresh.PullToRefreshDefaults
 import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import app.knockit.data.CampusRoomCatalog
 import app.knockit.data.ConnectionState
 import app.knockit.data.FacultyLocation
 import app.knockit.data.FloorFilter
 import app.knockit.data.LastSeenLocation
+import app.knockit.ui.components.rememberKnockitHaptics
 import app.knockit.ui.components.BlurCounter
 import app.knockit.ui.components.FloorFilterStrip
 import app.knockit.ui.components.GlassButton
@@ -109,7 +126,68 @@ fun LiveScreen(
         pinnedLocations.count { it.isLive }
     }
     val hasActiveFilter = searchQuery.isNotBlank() || floorFilter != FloorFilter.ALL
-    val floorOptions = remember { FloorFilter.entries.map { it.shortLabel } }
+    // Derive floor tabs dynamically from CampusRoomCatalog (All + sorted mapped floors).
+    // Today: All, G, 1, 2, 3, 4. Floor 5 appears automatically if added to the dataset.
+    val floorFilters = remember {
+        val mappedCodes = CampusRoomCatalog.buildings
+            .flatMap { it.floors }
+            .map { it.code.trim() }
+            .distinct()
+            .sortedBy { it.toIntOrNull() ?: Int.MAX_VALUE }
+        val dynamic = mappedCodes.mapNotNull { code ->
+            FloorFilter.entries.firstOrNull { it.floorCode == code }
+        }
+        listOf(FloorFilter.ALL) + dynamic
+    }
+    val floorOptions = remember(floorFilters) { floorFilters.map { it.shortLabel } }
+    val selectedFloorIdx = floorFilters.indexOf(floorFilter).coerceAtLeast(0)
+    val currentFloorIdx by rememberUpdatedState(selectedFloorIdx)
+    val currentFloorFilters by rememberUpdatedState(floorFilters)
+    val currentOnFloorChange by rememberUpdatedState(onFloorFilterChange)
+    val haptics = rememberKnockitHaptics()
+    val density = LocalDensity.current
+    val swipeThresholdPx = with(density) { 44.dp.toPx() }
+
+    // Edge-aware directional gesture:
+    // - Swipe left on All..last-1 -> step to next floor (consumes drag).
+    // - Swipe right on first+1..last -> step to prev floor (consumes drag).
+    // - At either boundary (right on All, left on last floor), leaves drag
+    //   unconsumed so the outer HorizontalPager hands off smoothly to Live/Floors!
+    val floorSwipeModifier = Modifier.pointerInput(swipeThresholdPx) {
+        awaitEachGesture {
+            val down = awaitFirstDown(requireUnconsumed = false)
+            val start = awaitHorizontalTouchSlopOrCancellation(down.id) { change, overX ->
+                val idx = currentFloorIdx
+                val lastIdx = currentFloorFilters.lastIndex
+                val movingLeft = overX < 0f
+                val canStep = (movingLeft && idx < lastIdx) || (!movingLeft && idx > 0)
+                if (canStep) {
+                    change.consume()
+                }
+            } ?: return@awaitEachGesture
+
+            val initialDx = start.position.x - down.position.x
+            val idx = currentFloorIdx
+            val lastIdx = currentFloorFilters.lastIndex
+            val movingLeft = initialDx < 0f
+            val canStep = (movingLeft && idx < lastIdx) || (!movingLeft && idx > 0)
+            if (!canStep) return@awaitEachGesture
+
+            var totalDx = initialDx
+            horizontalDrag(start.id) { change ->
+                totalDx += change.position.x - change.previousPosition.x
+                change.consume()
+            }
+
+            if (totalDx <= -swipeThresholdPx && idx < lastIdx) {
+                haptics.tick()
+                currentOnFloorChange(currentFloorFilters[idx + 1])
+            } else if (totalDx >= swipeThresholdPx && idx > 0) {
+                haptics.tick()
+                currentOnFloorChange(currentFloorFilters[idx - 1])
+            }
+        }
+    }
 
     StaggerHost(key = "live") {
         PullToRefreshBox(
@@ -186,55 +264,58 @@ fun LiveScreen(
 
                 item(key = "floor_filter") {
                     FloorFilterStrip(
-                        selectedIndex = floorFilter.ordinal,
+                        selectedIndex = selectedFloorIdx,
                         onSelectIndex = { idx ->
-                            FloorFilter.entries.getOrNull(idx)?.let(onFloorFilterChange)
+                            floorFilters.getOrNull(idx)?.let(onFloorFilterChange)
                         },
                         options = floorOptions,
                         modifier = Modifier.staggeredReveal(2),
                     )
                 }
 
-                // Empty states vs grouped faculty list.
+                // Empty states vs grouped faculty list (with swipe-to-step floors + 180ms slide/fade).
                 if (locations.isEmpty()) {
                     item(key = "empty_state") {
-                        if (hasActiveFilter) {
-                            EmptyGlassState(
-                                icon = Icons.Rounded.SearchOff,
-                                title = "No matching faculty",
-                                subtitle = "Try a different name, room, or floor filter.",
-                                actionLabel = "Clear filters",
-                                actionIcon = Icons.Rounded.Close,
-                                onAction = {
-                                    onSearchQueryChange("")
-                                    onFloorFilterChange(FloorFilter.ALL)
-                                },
-                                modifier = Modifier
-                                    .padding(top = 8.dp)
-                                    .animateItem(
-                                        fadeInSpec = KnockitMotion.FadeSpec(240),
-                                        fadeOutSpec = KnockitMotion.FadeSpec(180),
-                                        placementSpec = KnockitMotion.LiquidSpring(),
-                                    )
-                                    .staggeredReveal(3),
-                            )
-                        } else {
-                            EmptyGlassState(
-                                icon = Icons.Rounded.LocationOff,
-                                title = "No professors live yet",
-                                subtitle = "Locations appear here automatically as faculty come online in Law-block or New-block.",
-                                actionLabel = if (!isPreview) "Show preview" else null,
-                                actionIcon = if (!isPreview) Icons.Rounded.Visibility else null,
-                                onAction = if (!isPreview) onEnablePreview else null,
-                                modifier = Modifier
-                                    .padding(top = 8.dp)
-                                    .animateItem(
-                                        fadeInSpec = KnockitMotion.FadeSpec(240),
-                                        fadeOutSpec = KnockitMotion.FadeSpec(180),
-                                        placementSpec = KnockitMotion.LiquidSpring(),
-                                    )
-                                    .staggeredReveal(3),
-                            )
+                        AnimatedContent(
+                            targetState = floorFilter,
+                            transitionSpec = {
+                                val dir = if (targetState.ordinal >= initialState.ordinal) 1 else -1
+                                val spec = tween<IntOffset>(180, easing = FastOutSlowInEasing)
+                                val fadeSpec = tween<Float>(180, easing = FastOutSlowInEasing)
+                                (slideInHorizontally(spec) { (24.dp.toPx() * dir).toInt() } + fadeIn(fadeSpec)) togetherWith
+                                    (slideOutHorizontally(spec) { (-24.dp.toPx() * dir).toInt() } + fadeOut(fadeSpec))
+                            },
+                            label = "emptyFloorSlide",
+                            modifier = floorSwipeModifier,
+                        ) { _ ->
+                            if (hasActiveFilter) {
+                                EmptyGlassState(
+                                    icon = Icons.Rounded.SearchOff,
+                                    title = "No matching faculty",
+                                    subtitle = "Try a different name, room, or floor filter.",
+                                    actionLabel = "Clear filters",
+                                    actionIcon = Icons.Rounded.Close,
+                                    onAction = {
+                                        onSearchQueryChange("")
+                                        onFloorFilterChange(FloorFilter.ALL)
+                                    },
+                                    modifier = Modifier
+                                        .padding(top = 8.dp)
+                                        .staggeredReveal(3),
+                                )
+                            } else {
+                                EmptyGlassState(
+                                    icon = Icons.Rounded.LocationOff,
+                                    title = "No professors live yet",
+                                    subtitle = "Locations appear here automatically as faculty come online in Law-block or New-block.",
+                                    actionLabel = if (!isPreview) "Show preview" else null,
+                                    actionIcon = if (!isPreview) Icons.Rounded.Visibility else null,
+                                    onAction = if (!isPreview) onEnablePreview else null,
+                                    modifier = Modifier
+                                        .padding(top = 8.dp)
+                                        .staggeredReveal(3),
+                                )
+                            }
                         }
                     }
                 } else {
@@ -259,10 +340,10 @@ fun LiveScreen(
                                 nowMs = nowMs,
                                 onClick = { onFacultyClick(faculty) },
                                 onTogglePin = { onTogglePin(faculty.facultyId) },
-                                modifier = Modifier
+                                modifier = floorSwipeModifier
                                     .animateItem(
-                                        fadeInSpec = KnockitMotion.FadeSpec(240),
-                                        fadeOutSpec = KnockitMotion.FadeSpec(180),
+                                        fadeInSpec = tween(180, easing = FastOutSlowInEasing),
+                                        fadeOutSpec = tween(160, easing = FastOutSlowInEasing),
                                         placementSpec = KnockitMotion.LiquidSpring(),
                                     )
                                     .staggeredReveal(index + 3),
@@ -291,10 +372,10 @@ fun LiveScreen(
                                 nowMs = nowMs,
                                 onClick = { onFacultyClick(faculty) },
                                 onTogglePin = { onTogglePin(faculty.facultyId) },
-                                modifier = Modifier
+                                modifier = floorSwipeModifier
                                     .animateItem(
-                                        fadeInSpec = KnockitMotion.FadeSpec(240),
-                                        fadeOutSpec = KnockitMotion.FadeSpec(180),
+                                        fadeInSpec = tween(180, easing = FastOutSlowInEasing),
+                                        fadeOutSpec = tween(160, easing = FastOutSlowInEasing),
                                         placementSpec = KnockitMotion.LiquidSpring(),
                                     )
                                     .staggeredReveal(index + pinnedLocations.size + 3),

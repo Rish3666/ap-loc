@@ -62,7 +62,6 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.knockit.ui.theme.Knockit
@@ -104,6 +103,7 @@ fun KnockitNavBar(
     onSelectTab: (KnockitTab) -> Unit,
     modifier: Modifier = Modifier,
     tabs: List<KnockitTab> = KnockitTab.entries,
+    pagerOffset: Float? = null,
 ) {
     val p = Knockit.colors
     val haptics = rememberKnockitHaptics()
@@ -138,13 +138,20 @@ fun KnockitNavBar(
             var dragging by remember { mutableStateOf(false) }
             val lastSlot = remember { FloatArray(1) { slotPx } }
 
-            LaunchedEffect(selectedIndex, slotPx) {
-                val target = selectedIndex * slotPx
-                if (lastSlot[0] != slotPx) {
+            LaunchedEffect(selectedIndex, slotPx, pagerOffset) {
+                if (dragging) return@LaunchedEffect
+                if (pagerOffset != null) {
+                    val target = (pagerOffset.coerceIn(0f, (count - 1).toFloat())) * slotPx
                     lastSlot[0] = slotPx
                     lensX.snapTo(target)
-                } else if (!dragging) {
-                    lensX.animateTo(target, KnockitMotion.LensSpring())
+                } else {
+                    val target = selectedIndex * slotPx
+                    if (lastSlot[0] != slotPx) {
+                        lastSlot[0] = slotPx
+                        lensX.snapTo(target)
+                    } else {
+                        lensX.animateTo(target, KnockitMotion.LensSpring())
+                    }
                 }
             }
 
@@ -210,19 +217,18 @@ fun KnockitNavBar(
                     .glassChrome(shape = KnockitRadius.CapsuleShape, blurRadius = 26.dp, lightFillScale = 0.72f),
             )
 
-            // Sliding liquid-glass lens (outside clip so it can gently swell when held).
+            // Sliding liquid-glass lens (GPU translationX only — zero layout thrashing).
             Box(
                 modifier = Modifier
-                    .offset { IntOffset((insetPx + lensX.value + gapPx).roundToInt(), 0) }
                     .width(with(density) { lensW.toDp() })
                     .fillMaxHeight()
                     .padding(vertical = BarInset)
                     .graphicsLayer {
-                        lensX.value // subscribe for velocity reactivity
+                        translationX = insetPx + lensX.value + gapPx
                         val speed = (abs(lensX.velocity) / 2200.dp.toPx()).coerceAtMost(1f)
-                        val stretch = speed * 0.28f * (0.45f + 0.55f * lift)
-                        scaleX = mix(1f, 1.12f, lift) * (1f + stretch)
-                        scaleY = mix(1f, 1.22f, lift) * (1f - stretch * 0.34f)
+                        val stretch = speed * 0.24f * (0.45f + 0.55f * lift)
+                        scaleX = mix(1f, 1.10f, lift) * (1f + stretch)
+                        scaleY = mix(1f, 1.18f, lift) * (1f - stretch * 0.30f)
                     }
                     .drawBehind { drawNavLens(p, lift) },
             )

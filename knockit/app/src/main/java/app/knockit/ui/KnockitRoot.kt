@@ -1,20 +1,15 @@
 package app.knockit.ui
 
 import androidx.activity.compose.BackHandler
-import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.scaleIn
-import androidx.compose.animation.slideInHorizontally
-import androidx.compose.animation.slideOutHorizontally
-import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.BrightnessAuto
@@ -28,8 +23,10 @@ import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import kotlinx.coroutines.launch
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -97,7 +94,10 @@ fun KnockitRoot(
 
     KnockitTheme(mode = state.uiThemeMode) {
         val hazeState = rememberHazeState()
-        var currentTab by rememberSaveable { mutableStateOf(KnockitTab.LIVE) }
+        val tabs = KnockitTab.entries
+        val pagerState = rememberPagerState(initialPage = 0, pageCount = { tabs.size })
+        val scope = rememberCoroutineScope()
+        val currentTab = tabs[pagerState.currentPage]
         var splashDone by rememberSaveable { mutableStateOf(false) }
 
         val liveListState = rememberLazyListState()
@@ -184,27 +184,12 @@ fun KnockitRoot(
                     ) {
                         GlassBackground()
 
-                        AnimatedContent(
-                            targetState = currentTab,
-                            transitionSpec = {
-                                val forward = targetState.ordinal >= initialState.ordinal
-                                val dir = if (forward) 1 else -1
-                                val enter = slideInHorizontally(
-                                    animationSpec = KnockitMotion.LiquidSpring(),
-                                    initialOffsetX = { (it * 0.08f * dir).toInt() },
-                                ) + fadeIn(KnockitMotion.FadeSpec(220)) + scaleIn(
-                                    animationSpec = KnockitMotion.LiquidSpring(),
-                                    initialScale = 0.975f,
-                                )
-                                val exit = slideOutHorizontally(
-                                    animationSpec = KnockitMotion.SnappySpring(),
-                                    targetOffsetX = { (-it * 0.05f * dir).toInt() },
-                                ) + fadeOut(KnockitMotion.FadeSpec(140))
-                                enter togetherWith exit
-                            },
-                            label = "knockitTabs",
-                        ) { tab ->
-                            when (tab) {
+                        HorizontalPager(
+                            state = pagerState,
+                            beyondViewportPageCount = 1,
+                            modifier = Modifier.fillMaxSize(),
+                        ) { page ->
+                            when (tabs[page]) {
                                 KnockitTab.LIVE -> LiveScreen(
                                     locations = state.filteredLocations,
                                     lastSeenLocations = if (state.isPreview) emptyMap() else state.lastSeenLocations,
@@ -285,7 +270,11 @@ fun KnockitRoot(
                     )
                     KnockitNavBar(
                         selectedTab = currentTab,
-                        onSelectTab = { currentTab = it },
+                        pagerOffset = pagerState.currentPage + pagerState.currentPageOffsetFraction,
+                        onSelectTab = { target ->
+                            val pageIdx = tabs.indexOf(target).coerceAtLeast(0)
+                            scope.launch { pagerState.animateScrollToPage(pageIdx) }
+                        },
                         modifier = Modifier
                             .align(Alignment.BottomCenter)
                             .then(navSlideModifier),
