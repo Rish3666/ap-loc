@@ -147,6 +147,7 @@ fun LiveScreen(
     val haptics = rememberKnockitHaptics()
     val density = LocalDensity.current
     val swipeThresholdPx = with(density) { 44.dp.toPx() }
+    val slideOffsetPx = with(density) { 24.dp.roundToPx() }
 
     // Edge-aware directional gesture:
     // - Swipe left on All..last-1 -> step to next floor (consumes drag).
@@ -282,8 +283,8 @@ fun LiveScreen(
                                 val dir = if (targetState.ordinal >= initialState.ordinal) 1 else -1
                                 val spec = tween<IntOffset>(180, easing = FastOutSlowInEasing)
                                 val fadeSpec = tween<Float>(180, easing = FastOutSlowInEasing)
-                                (slideInHorizontally(spec) { (24.dp.toPx() * dir).toInt() } + fadeIn(fadeSpec)) togetherWith
-                                    (slideOutHorizontally(spec) { (-24.dp.toPx() * dir).toInt() } + fadeOut(fadeSpec))
+                                (slideInHorizontally(spec) { slideOffsetPx * dir } + fadeIn(fadeSpec)) togetherWith
+                                    (slideOutHorizontally(spec) { -slideOffsetPx * dir } + fadeOut(fadeSpec))
                             },
                             label = "emptyFloorSlide",
                             modifier = floorSwipeModifier,

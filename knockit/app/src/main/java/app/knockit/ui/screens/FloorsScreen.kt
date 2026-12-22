@@ -150,6 +150,7 @@ fun FloorsScreen(
     val haptics = rememberKnockitHaptics()
     val density = LocalDensity.current
     val swipeThresholdPx = with(density) { 44.dp.toPx() }
+    val slideOffsetPx = with(density) { 24.dp.roundToPx() }
 
     // Edge-aware directional gesture:
     // - Swipe left on Law-block -> New-block (consumes drag).
@@ -236,8 +237,8 @@ fun FloorsScreen(
                         val dir = if (toIdx >= fromIdx) 1 else -1
                         val slideSpec = tween<IntOffset>(180, easing = FastOutSlowInEasing)
                         val fadeSpec = tween<Float>(180, easing = FastOutSlowInEasing)
-                        (slideInHorizontally(slideSpec) { (24.dp.toPx() * dir).toInt() } + fadeIn(fadeSpec)) togetherWith
-                            (slideOutHorizontally(slideSpec) { (-24.dp.toPx() * dir).toInt() } + fadeOut(fadeSpec))
+                        (slideInHorizontally(slideSpec) { slideOffsetPx * dir } + fadeIn(fadeSpec)) togetherWith
+                            (slideOutHorizontally(slideSpec) { -slideOffsetPx * dir } + fadeOut(fadeSpec))
                     },
                     label = "blockSwitchSlide",
                 ) { buildingKey ->
